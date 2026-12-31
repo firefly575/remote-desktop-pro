@@ -332,7 +332,7 @@ input[type="range"] { width: 100%; accent-color: #8ea6ff; height: 22px; cursor: 
    ============================================================ */
 :root {
   color-scheme: light;
-  --bg: #f4f5f7;
+  --bg: #ffffff;
   --panel: #ffffff;
   --line: #e4e6eb;
   --line-strong: #cfd4dc;
@@ -351,9 +351,9 @@ input[type="range"] { width: 100%; accent-color: #8ea6ff; height: 22px; cursor: 
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
-html, body { background: #f4f5f7; background-color: #f4f5f7; }
+html, body { background: #ffffff; background-color: #ffffff; }
 body {
-  background: #f4f5f7 !important;
+  background: #ffffff !important;
   color: var(--text);
   font-size: 14px;
 }
@@ -530,4 +530,72 @@ input[type="range"] { accent-color: #2563eb; }
   main { padding: 14px 12px 64px; }
   .card { padding: 15px 14px; border-radius: 10px; }
   .qr-box { width: 140px; height: 140px; }
+}
+
+/* 跟随系统深色主题：页面底色黑色 */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #000000;
+    --panel: #111111;
+    --line: #2a2a2a;
+    --line-strong: #404040;
+    --text: #f2f2f2;
+    --muted: #a3a3a3;
+    --accent: #3b82f6;
+    --accent2: #3b82f6;
+    --cyan: #38bdf8;
+    --green: #4ade80;
+    --red: #f87171;
+    --amber: #fbbf24;
+  }
+  html, body { background: #000 !important; background-color: #000 !important; }
+  body { background: #000 !important; color: #f2f2f2; }
+  .top { background: #111; border-bottom-color: #2a2a2a; }
+  .logo { background: #f2f2f2; color: #111; }
+  .pill { background: #1a1a1a; border-color: #2e2e2e; color: #b3b3b3; }
+  .pill.ok { color: #4ade80; border-color: #2b5a3c; background: #15241a; }
+  .pill.warn { color: #fbbf24; border-color: #5a4523; background: #2a2115; }
+  .pill.bad { color: #f87171; border-color: #5b2b2b; background: #2a1515; }
+  .card { background: #111; border-color: #2a2a2a; }
+  .tag { color: #b3b3b3; background: #1c1c1c; border-color: #2e2e2e; }
+  .btn.primary { background: #f2f2f2; color: #111; }
+  .btn.primary:hover { background: #d4d4d4; }
+  .btn.ghost { background: #111; border-color: #3f3f3f; color: #e5e5e5; }
+  .btn.ghost:hover { background: #1c1c1c; border-color: #555; }
+  .btn.danger { background: #111; border-color: #5b2b2b; color: #f87171; }
+  .btn.danger:hover { background: #2a1515; }
+  .icon-btn { background: #1a1a1a; border-color: #2e2e2e; color: #d4d4d4; }
+  .icon-btn:hover { background: #252525; border-color: #444; color: #f2f2f2; }
+  .icon-btn.danger:hover { background: #2a1515; border-color: #5b2b2b; color: #f87171; }
+  .qr-box { border-color: #2a2a2a; }
+  .url-row input { background: #0f0f0f; border-color: #3f3f3f; color: #f2f2f2; }
+  .addr-list div, .stat { background: #1a1a1a; }
+  .enc-error { background: #2a1515; border-color: #5b2b2b; color: #f87171; }
+  .gi-cover input { background: #1a1a1a; border-color: #2e2e2e; color: #f2f2f2; }
+  .gi-main input, .form input[type="text"], .form select, .modal-card input[type="text"], .scan-row input {
+    background: #111; color: #f2f2f2; border-color: #3f3f3f;
+  }
+  select option { background: #111; color: #f2f2f2; }
+  .chip.ok { color: #4ade80; background: #15241a; border-color: #2b5a3c; }
+  .chip.bad { color: #f87171; background: #2a1515; border-color: #5b2b2b; }
+  .chip.run { color: #93c5fd; background: #17253a; border-color: #2b4a73; }
+  .chip.mute { color: #a3a3a3; background: #1a1a1a; border-color: #2e2e2e; }
+  .switch i { background: #3a3a3a; }
+  .switch input:checked + i { background: #3b82f6; }
+  .dirty-bar { background: #1c1a16; border-color: #5a4523; color: #fbbf24; }
+  .field select { background: #111; color: #f2f2f2; border-color: #3f3f3f; }
+  input[type="range"], .check input, .scan-item input { accent-color: #3b82f6; }
+  .check { color: #d4d4d4; }
+  .form input[type="number"], .form input[type="password"] { background: #111; color: #f2f2f2; border-color: #3f3f3f; }
+  .hint code { background: #1c1c1c; color: #d4d4d4; }
+  .wol-cand { background: #1a1a1a; }
+  .log-box { background: #111; border-color: #2a2a2a; color: #b3b3b3; }
+  .modal { background: rgba(0, 0, 0, .72); }
+  .modal-card { background: #141414; border-color: #2e2e2e; color: #f2f2f2; }
+  .scan-item:hover { background: #1a1a1a; }
+  .remote-devices { border-top-color: #2a2a2a; }
+  .remote-dev-row { background: #1a1a1a; }
+  .remote-dev-on { color: #4ade80; }
+  .remote-dev-off { color: #f87171; }
 }

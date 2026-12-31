@@ -34,7 +34,7 @@
 <style id="simple-theme">
   :root { color-scheme: light; }
   *, *::before, *::after { box-shadow: none !important; text-shadow: none !important; }
-  body { background: #f4f5f7 !important; color: #181a1f; font-size: 14px; }
+  body { background: #ffffff !important; color: #181a1f; font-size: 14px; }
   h1 { font-size: 19px; font-weight: 700; }
   .sub { color: #6b7280; }
   .card { background: #fff; border: 1px solid #e4e6eb; border-radius: 10px; padding: 16px; margin-bottom: 12px; }
@@ -51,6 +51,17 @@
   .hint { color: #6b7280; }
   .badge { border-radius: 5px; background: #f1f3f5; border: 1px solid #e4e6eb; color: #4b5563; font-weight: 500; }
   .toast { background: #1f2329; border: 1px solid rgba(255,255,255,.12); color: #fff; border-radius: 8px; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #000 !important; color: #f2f2f2; }
+    .sub, .row .k, .hint { color: #a3a3a3; }
+    .card { background: #111; border-color: #2a2a2a; }
+    .row { border-bottom-color: #2a2a2a; }
+    button { border-color: #3f3f3f; background: #1a1a1a; color: #e5e5e5; }
+    button.primary { background: #f2f2f2; border-color: #f2f2f2; color: #111; }
+    input { border-color: #3f3f3f; background: #0f0f0f; color: #f2f2f2; }
+    .badge { background: #1a1a1a; border-color: #2e2e2e; color: #b3b3b3; }
+    .ok { color: #4ade80; } .bad { color: #f87171; } .warn { color: #fbbf24; }
+  }
 </style>
 </head>
 <body>

@@ -7,6 +7,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.ConnectivityManager;
 import android.net.LinkAddress;
@@ -78,7 +79,6 @@ public class MainActivity extends Activity {
     private static final int REQ_AUDIO_PERM = 1004;
     private static final int REQ_AUDIO_ONLY = 1005;
     private static final String REMOTE_CONSOLE_URL = "http://127.0.0.1:18770/hub";
-    private static final int BG_COLOR = 0xFF070B16;
 
     private SharedPreferences prefs;
     private String currentUrl = "";
@@ -92,19 +92,51 @@ public class MainActivity extends Activity {
     private boolean nativeFullscreen = false;
     private int localRetry = 0;
 
+    private boolean isSystemDark() {
+        int mode = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        return mode == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    private int pageBgColor() {
+        return isSystemDark() ? Color.BLACK : Color.WHITE;
+    }
+
+    private void applySystemTheme() {
+        boolean dark = isSystemDark();
+        int bg = dark ? Color.BLACK : Color.WHITE;
+        try {
+            getWindow().setStatusBarColor(bg);
+            getWindow().setNavigationBarColor(bg);
+        } catch (Throwable ignored) { }
+        if (root != null) root.setBackgroundColor(bg);
+        if (webView != null) webView.setBackgroundColor(bg);
+        try {
+            View decor = getWindow().getDecorView();
+            int vis = decor.getSystemUiVisibility();
+            vis &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            if (Build.VERSION.SDK_INT >= 26) vis &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            if (!dark) {
+                vis |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                if (Build.VERSION.SDK_INT >= 26) vis |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            }
+            decor.setSystemUiVisibility(vis);
+        } catch (Throwable ignored) { }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        getWindow().setStatusBarColor(BG_COLOR);
-        getWindow().setNavigationBarColor(BG_COLOR);
+        int bg = pageBgColor();
+        getWindow().setStatusBarColor(bg);
+        getWindow().setNavigationBarColor(bg);
 
         root = new FrameLayout(this);
-        root.setBackgroundColor(BG_COLOR);
+        root.setBackgroundColor(bg);
         WebView.setWebContentsDebuggingEnabled(true);
 
         webView = new WebView(this);
-        webView.setBackgroundColor(BG_COLOR);
+        webView.setBackgroundColor(bg);
         webView.setFocusable(true);
         webView.setFocusableInTouchMode(true);
         // 注入原生桥：网页通过 window.FireflyNative 控制横屏/全屏与软键盘
@@ -112,6 +144,7 @@ public class MainActivity extends Activity {
         root.addView(webView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
+        applySystemTheme();
 
         // 每个安装的客户端都是被控端：启动手机侧远程代理（HTTP :18770 + UDP 广播信标）
         try {
@@ -1176,6 +1209,18 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        applySystemTheme();
+        if (webView != null) {
+            try {
+                webView.evaluateJavascript(
+                        "document.documentElement.style.colorScheme='" + (isSystemDark() ? "dark" : "light") + "'", null);
+            } catch (Throwable ignored) { }
+        }
+    }
+
+    @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         // 回到前台/弹窗关闭后恢复沉浸式全屏
@@ -1194,6 +1239,7 @@ public class MainActivity extends Activity {
                     | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         } else {
             decor.setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+            applySystemTheme();
         }
     }
 
@@ -1221,9 +1267,11 @@ public class MainActivity extends Activity {
         String target = currentUrl != null && !currentUrl.isEmpty() ? currentUrl : DEFAULT_URL;
         String html = "<!doctype html><html><head><meta charset='utf-8'>"
                 + "<meta name='viewport' content='width=device-width,initial-scale=1'>"
-                + "<style>body{background:#070b16;color:#e8edff;font-family:sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;text-align:center}"
-                + "div{max-width:82vw;padding:24px 0}p{color:#9aa8cc;font-size:14px;line-height:1.7;word-break:break-all}"
-                + "a{display:inline-block;margin:18px 6px 0;padding:12px 26px;border-radius:12px;background:#6d8bff;color:#fff;text-decoration:none;font-weight:700}</style></head><body><div>"
+                + "<style>body{background:#fff;color:#181a1f;font-family:sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;text-align:center}"
+                + "div{max-width:82vw;padding:24px 0}p{color:#6b7280;font-size:14px;line-height:1.7;word-break:break-all}"
+                + "a{display:inline-block;margin:18px 6px 0;padding:12px 26px;border-radius:8px;background:#1f2937;color:#fff;text-decoration:none;font-weight:600}"
+                + "@media (prefers-color-scheme:dark){body{background:#000;color:#f2f2f2}p{color:#a3a3a3}a{background:#f2f2f2;color:#111}}"
+                + "</style></head><body><div>"
                 + "<h2>本机服务未响应</h2><p>" + TextUtils.htmlEncode(target) + "<br>"
                 + TextUtils.htmlEncode(desc) + "<br>请稍后重试；若仍无法打开，请重新启动本应用。</p>"
                 + "<a href='" + target + "'>重试</a></div></body></html>";
