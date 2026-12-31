@@ -2,7 +2,7 @@
 
 **一套可以把「电脑桌面 / 电脑游戏 / 手机屏幕」互相远程控制和串流的软件**：电脑端负责采集与推流，手机端既能当播放器，也能当被控端（被别人远程控制），还能直接用一台手机远程控制另一台手机。
 
-- 仓库：<https://github.com/firefly575/remote-desktop-pro>（原 `remote-control` 仓库已弃用，代码已合并到本仓库）
+- 仓库：<https://github.com/firefly575/remote-desktop-pro>
 - 安装包下载：<https://github.com/firefly575/remote-desktop-pro/releases/latest>
 - 许可证：GNU AGPL v3（见 `LICENSE`）
 - 支持平台：Windows 10/11（主机 / 玩家端）、Android 7.0+（手机端）、任意现代浏览器
