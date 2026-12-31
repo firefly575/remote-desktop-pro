@@ -125,6 +125,82 @@
     .server-item .sv-url { font-size: 12px; color: var(--sub); margin-top: 2px; word-break: break-all; }
     .badge { font-size: 10.5px; padding: 1px 6px; border-radius: 6px; background: rgba(56,211,159,.14); color: var(--ok); font-weight: 500; }
   </style>
+  <style id="simple-theme">
+    :root {
+      color-scheme: light;
+      --bg: #f4f5f7;
+      --card: #ffffff;
+      --line: #e4e6eb;
+      --line-strong: #cfd4dc;
+      --txt: #181a1f;
+      --sub: #6b7280;
+      --acc: #2563eb;
+      --acc2: #2563eb;
+      --ok: #15803d;
+      --bad: #c62828;
+      --warn: #b45309;
+    }
+    *, *::before, *::after { box-shadow: none !important; text-shadow: none !important; }
+    body { background: var(--bg) !important; color: var(--txt); }
+    .card {
+      max-width: 600px; padding: 24px; border-radius: 12px;
+      background: #fff; border: 1px solid var(--line);
+    }
+    .logo { gap: 12px; margin-bottom: 8px; }
+    .logo .mark { width: 40px; height: 40px; border-radius: 8px; background: #1f2937; font-size: 20px; }
+    .logo h1 { font-size: 19px; font-weight: 700; }
+    .logo p { margin-top: 2px; color: var(--sub); font-size: 11.5px; letter-spacing: 0; }
+    .hint { margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; background: #fef2f2; border: 1px solid #efcaca; }
+    .modes { gap: 8px; margin-top: 16px; }
+    .mode-btn {
+      padding: 10px 12px; border-radius: 8px; background: #fff;
+      border: 1px solid var(--line); transition: background .15s ease, border-color .15s ease;
+    }
+    .mode-btn b { font-size: 13.5px; font-weight: 600; }
+    .mode-btn span { font-size: 11.5px; color: var(--sub); }
+    .mode-btn:hover { border-color: var(--line-strong); background: #fafbfc; }
+    .mode-btn.active { border-color: var(--acc); background: #eef4ff; }
+    .panel { margin-top: 16px; }
+    .tip { color: var(--sub); font-size: 12.5px; line-height: 1.7; }
+    .tip b { color: var(--txt); font-weight: 600; }
+    label.field-label { color: var(--sub); font-size: 12.5px; }
+    input[type="text"] {
+      padding: 11px 12px; border-radius: 8px; background: #fff;
+      border: 1px solid var(--line-strong); color: var(--txt); font-size: 14px;
+    }
+    input[type="text"]:focus { border-color: var(--acc); outline: none; }
+    .row { gap: 8px; margin-top: 14px; }
+    button.action {
+      padding: 10px 14px; border-radius: 8px; font-size: 13.5px; font-weight: 600;
+      transition: background .15s ease, border-color .15s ease;
+    }
+    button.action:active { transform: none; }
+    .primary { background: #1f2937 !important; color: #fff; }
+    .primary:hover { background: #111827 !important; }
+    .ghost { background: #fff !important; color: #374151; border: 1px solid var(--line-strong); }
+    .ghost:hover { background: #f4f5f7 !important; }
+    .wake { background: #f4f5f7 !important; color: var(--txt); border: 1px solid var(--line-strong); }
+    .wake:hover { background: #e9ebef !important; }
+    .status { font-size: 13px; margin-top: 12px; }
+    .footer-row { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+    .scan-head .scan-title { color: var(--sub); }
+    .scan-head button.mini { background: #fff; color: #374151; border: 1px solid var(--line-strong); border-radius: 7px; }
+    .scan-head button.mini:hover { background: #f4f5f7; }
+    .server-item {
+      padding: 10px 12px; border-radius: 8px; background: #fff;
+      border: 1px solid var(--line); transition: background .15s ease, border-color .15s ease;
+    }
+    .server-item:hover { background: #fafbfc; border-color: var(--line-strong); }
+    .server-item.active { border-color: var(--acc); background: #eef4ff; }
+    .server-item .sv-name { font-weight: 600; }
+    .server-item .sv-url { color: var(--sub); }
+    .badge { border-radius: 5px; background: #f0f7f2; color: var(--ok); font-weight: 500; }
+    .server-list { gap: 6px; }
+    @media (max-width: 560px) {
+      .modes { grid-template-columns: 1fr; }
+      .card { padding: 20px 18px; }
+    }
+  </style>
 </head>
 <body>
   <div class="card">
