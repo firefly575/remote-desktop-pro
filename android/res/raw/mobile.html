@@ -1,0 +1,661 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>FIREFLY · 手机控制</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; width: 100%; height: 100%; background: #000; overflow: hidden; overscroll-behavior: none; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+    color: #e8edff;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  }
+  /* 整页就是对方的手机屏幕：黑底铺满，画面按比例居中（contain），不留多余界面 */
+  #stage { position: fixed; inset: 0; background: #000; overflow: hidden; touch-action: none; }
+  #shot { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: none; pointer-events: none; -webkit-user-drag: none; }
+  #ph {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    text-align: center; padding: 24px; color: #9fb0d8; font-size: 14px; line-height: 1.8; white-space: pre-line;
+  }
+  #status {
+    position: fixed; top: calc(8px + env(safe-area-inset-top, 0px)); right: calc(8px + env(safe-area-inset-right, 0px));
+    z-index: 20; display: flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px;
+    background: rgba(8, 12, 24, .6); border: 1px solid rgba(140, 165, 255, .22);
+    font-size: 11.5px; color: #cbd6ff; pointer-events: none;
+  }
+  #status .dot { width: 7px; height: 7px; border-radius: 50%; background: #f0a93b; }
+  #status.ok .dot { background: #35d08a; }
+  #status.bad .dot { background: #ff5c72; }
+  #btnBack {
+    position: fixed; top: calc(8px + env(safe-area-inset-top, 0px)); left: calc(8px + env(safe-area-inset-left, 0px));
+    z-index: 20; height: 34px; padding: 0 12px; border-radius: 999px;
+    border: 1px solid rgba(140, 165, 255, .3); background: rgba(8, 12, 24, .66); color: #e8edff;
+    font-size: 12.5px; font-weight: 700; display: none;
+  }
+  body.standalone #btnBack { display: block; }
+  /* 远程手机的系统键：返回 / 主页 / 最近任务（半透明小浮条，不挡画面） */
+  #keys {
+    position: fixed; left: 50%; bottom: calc(5px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
+    z-index: 20; display: flex; gap: 4px; padding: 3px; border-radius: 999px;
+    background: rgba(8, 12, 24, .42); border: 1px solid rgba(140, 165, 255, .18);
+    opacity: .62; transition: opacity .2s;
+  }
+  #keys:active, #keys:focus-within { opacity: 1; }
+  #keys button {
+    min-width: 46px; height: 26px; padding: 0 8px; border-radius: 999px; border: 0;
+    background: rgba(255, 255, 255, .08); color: #e8edff; font-size: 11px; font-weight: 700; touch-action: manipulation;
+  }
+  #keys button:active { background: rgba(109, 139, 255, .45); transform: scale(.96); }
+  #keys button.on { background: rgba(53, 208, 138, .26); color: #d9ffe9; }
+  .ripple {
+    position: fixed; z-index: 15; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%;
+    border: 2px solid rgba(160, 190, 255, .95); background: rgba(109, 139, 255, .28);
+    pointer-events: none; animation: rip .38s ease-out forwards;
+  }
+  .ripple.bad { border-color: rgba(255, 110, 130, .95); background: rgba(255, 92, 114, .25); }
+  @keyframes rip { from { transform: scale(.4); opacity: 1; } to { transform: scale(1.5); opacity: 0; } }
+  #toast {
+    position: fixed; left: 50%; bottom: calc(46px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
+    z-index: 30; max-width: 86vw; padding: 8px 16px; border-radius: 999px;
+    background: rgba(20, 30, 58, .96); border: 1px solid rgba(140, 165, 255, .32);
+    font-size: 12.5px; text-align: center; opacity: 0; transition: opacity .2s; pointer-events: none;
+  }
+  #toast.show { opacity: 1; }
+  #toast.bad { border-color: rgba(255, 92, 114, .6); color: #ffd3da; }
+  #banner {
+    position: fixed; inset: 0; z-index: 40; display: none; flex-direction: column;
+    align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center;
+    background: rgba(5, 7, 13, .93); color: #e8edff; font-size: 14px; line-height: 1.8;
+  }
+  #banner.show { display: flex; }
+  #banner button {
+    height: 38px; padding: 0 18px; border-radius: 10px; border: 1px solid rgba(140, 165, 255, .4);
+    background: rgba(109, 139, 255, .25); color: #fff; font-size: 13px; font-weight: 700;
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <img id="shot" alt="" draggable="false">
+  <div id="ph">正在连接手机画面…</div>
+</div>
+<button type="button" id="btnBack">‹ 返回</button>
+<div id="status" class="connecting"><i class="dot"></i><span id="statusText">连接中…</span></div>
+<div id="keys" role="group" aria-label="对方手机系统键">
+  <button type="button" data-key="BACK">返回键</button>
+  <button type="button" data-key="HOME">主页</button>
+  <button type="button" data-key="APP_SWITCH">最近</button>
+  <button type="button" id="btnAudio" class="on" title="播放/关闭对方手机声音">声音</button>
+</div>
+<div id="toast"></div>
+<div id="banner"><div id="bannerText"></div><button type="button" id="bannerBack">返回</button></div>
+<script>
+(function () {
+  'use strict';
+  var q = new URLSearchParams(location.search);
+  var token = q.get('token') || '1';
+  var mode = q.get('mode') || 'accessibility';
+  var embedMode = q.get('embed') === '1';
+  var inFrame = false;
+  try { inFrame = !!(window.parent && window.parent !== window); } catch (e) { inFrame = false; }
+  if (!inFrame) document.body.classList.add('standalone');
+  if (inFrame) {
+    try { window.parent.postMessage({ type: 'firefly:embed-ready' }, '*'); } catch (e) { /* ignore */ }
+  }
+
+  function getCid() {
+    try {
+      var c = sessionStorage.getItem('ff_mobile_cid');
+      if (!c) {
+        c = 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+        sessionStorage.setItem('ff_mobile_cid', c);
+      }
+      return c;
+    } catch (e) {
+      return 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    }
+  }
+  function detectLabel() {
+    var ua = navigator.userAgent || '';
+    if (/Android/i.test(ua)) return /Mobile/i.test(ua) ? 'Android 手机控制端' : 'Android 平板控制端';
+    if (/iPad|iPhone|iPod/i.test(ua)) return 'iOS 控制端';
+    if (/Windows/i.test(ua)) return 'Windows 控制端';
+    return '手机控制端';
+  }
+  var cid = getCid();
+  var qs = 'token=' + encodeURIComponent(token) + '&cid=' + encodeURIComponent(cid)
+    + '&cname=' + encodeURIComponent(detectLabel()) + '&mode=' + encodeURIComponent(mode);
+
+  var stage = document.getElementById('stage');
+  var shot = document.getElementById('shot');
+  var ph = document.getElementById('ph');
+  var statusEl = document.getElementById('status');
+  var statusText = document.getElementById('statusText');
+  var toastEl = document.getElementById('toast');
+  var banner = document.getElementById('banner');
+  var bannerText = document.getElementById('bannerText');
+
+  var FRAME_Q = 70;
+  var FRAME_MAX = 960;
+  var FRAME_TARGET_FPS = 30;
+  var FRAME_TIMEOUT_MS = 8000;
+  var MOVE_TOL = 12;
+  var LONG_MS = 550;
+  // 连接设置可由控制端（Hub 设置弹窗）通过 query / postMessage 下发：画质 q/max、帧率 fps
+  var initQ = parseInt(q.get('q') || '', 10);
+  if (initQ >= 30 && initQ <= 95) FRAME_Q = initQ;
+  var initMax = parseInt(q.get('max') || '', 10);
+  if (initMax >= 360 && initMax <= 3000) FRAME_MAX = initMax;
+  var initFps = parseInt(q.get('fps') || '', 10);
+  if (initFps >= 5 && initFps <= 60) FRAME_TARGET_FPS = initFps;
+
+  var stopped = false;
+  var hasShot = false;
+  var frameW = 0, frameH = 0;
+  var frameObjUrl = null;
+  var frameLoading = false;
+  var frameTimer = null;
+  var frameMs = 0, frameFps = 0, frameWinAt = 0, frameWinCount = 0;
+  var contentRect = { left: 0, top: 0, width: 0, height: 0 };
+  var toastTimer = null;
+  var drag = null;
+  var longTimer = null;
+
+  function showToast(msg, bad) {
+    if (!toastEl) return;
+    toastEl.textContent = msg || '';
+    toastEl.className = msg ? ('show' + (bad ? ' bad' : '')) : '';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.className = ''; }, 2800);
+  }
+  function setStatus(kind, text) {
+    if (statusEl) statusEl.className = kind || '';
+    if (statusText) statusText.textContent = text || '';
+  }
+  function ripple(cx, cy, bad) {
+    try {
+      var el = document.createElement('div');
+      el.className = 'ripple' + (bad ? ' bad' : '');
+      el.style.left = Math.round(cx) + 'px';
+      el.style.top = Math.round(cy) + 'px';
+      document.body.appendChild(el);
+      setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 420);
+    } catch (e) { /* ignore */ }
+  }
+
+  // ---------------- 画面布局：按比例居中铺在整页里 ----------------
+  function layout() {
+    var sw = stage.clientWidth, sh = stage.clientHeight;
+    var w = shot.naturalWidth || frameW, h = shot.naturalHeight || frameH;
+    if (!sw || !sh || !w || !h) return;
+    var scale = Math.min(sw / w, sh / h);
+    var cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
+    var left = Math.round((sw - cw) / 2), top = Math.round((sh - ch) / 2);
+    shot.style.left = left + 'px';
+    shot.style.top = top + 'px';
+    shot.style.width = cw + 'px';
+    shot.style.height = ch + 'px';
+    contentRect = { left: left, top: top, width: cw, height: ch };
+  }
+  window.addEventListener('resize', layout);
+  window.addEventListener('orientationchange', function () { setTimeout(layout, 120); });
+
+  function mapPoint(clientX, clientY) {
+    var w = shot.naturalWidth || frameW, h = shot.naturalHeight || frameH;
+    if (!w || !h || !contentRect.width || !contentRect.height) return null;
+    var x = (clientX - contentRect.left) / contentRect.width * w;
+    var y = (clientY - contentRect.top) / contentRect.height * h;
+    return {
+      x: Math.max(0, Math.min(w - 1, Math.round(x))),
+      y: Math.max(0, Math.min(h - 1, Math.round(y)))
+    };
+  }
+  function pointInside(e) {
+    if (!contentRect.width || !contentRect.height) return null;
+    if (e.clientX < contentRect.left || e.clientX > contentRect.left + contentRect.width) return null;
+    if (e.clientY < contentRect.top || e.clientY > contentRect.top + contentRect.height) return null;
+    return mapPoint(e.clientX, e.clientY);
+  }
+
+  // ---------------- 发送操作到对方手机 ----------------
+  function postInput(payload) {
+    if (stopped) return Promise.resolve(null);
+    return fetch('/api/input?' + qs, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }).then(function (r) {
+      return r.json().then(function (d) { return { status: r.status, data: d }; });
+    }).then(function (res) {
+      if (stopped) return null;
+      var d = res.data || {};
+      if (res.status === 403) {
+        if (d.kicked) stopWith('已被手机端（主机）断开连接。');
+        else stopWith('连接失败：' + (d.error || '令牌错误（默认令牌为 1）'));
+        return null;
+      }
+      if (res.status === 200 && d.ok === false) {
+        var why = d.error || '请确认对方手机已开启无障碍服务';
+        showToast('手机没有执行这次操作：' + why, true);
+        return null;
+      }
+      return d;
+    }).catch(function () {
+      if (stopped) return null;
+      showToast('指令没有发到手机：请确认对方手机在线、代理服务正在运行', true);
+      return null;
+    });
+  }
+
+  // ---------------- 画面拉取（/screen.jpg 连续帧） ----------------
+  function nextDelay() {
+    return Math.max(0, Math.round(1000 / FRAME_TARGET_FPS - frameMs));
+  }
+  function scheduleFrame(delay) {
+    if (stopped) return;
+    clearTimeout(frameTimer);
+    frameTimer = setTimeout(refreshNow, typeof delay === 'number' ? delay : nextDelay());
+  }
+  function onFrameFail(msg) {
+    if (stopped) return;
+    if (!hasShot) {
+      ph.style.display = 'flex';
+      ph.textContent = msg;
+      setStatus('bad', '未连接');
+    } else {
+      setStatus('bad', '重连中…');
+    }
+    scheduleFrame(700);
+  }
+  function refreshNow() {
+    if (stopped || frameLoading) return;
+    frameLoading = true;
+    var t0 = performance.now();
+    var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) { /* ignore */ } }, FRAME_TIMEOUT_MS) : null;
+    fetch('/screen.jpg?' + qs + '&q=' + FRAME_Q + '&max=' + FRAME_MAX + '&t=' + Date.now(), { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined })
+      .then(function (r) {
+        if (!r.ok) {
+          return r.json().catch(function () { return {}; }).then(function (d) {
+            var err = new Error(d.error || ('读取画面失败（' + r.status + '）'));
+            err.status = r.status;
+            err.data = d;
+            throw err;
+          });
+        }
+        return r.blob();
+      })
+      .then(function (blob) {
+        if (timer) clearTimeout(timer);
+        if (stopped) { frameLoading = false; return; }
+        var url = URL.createObjectURL(blob);
+        var prev = frameObjUrl;
+        frameObjUrl = url;
+        shot.onload = function () {
+          frameLoading = false;
+          frameMs = Math.round(performance.now() - t0);
+          frameWinCount++;
+          var now = performance.now();
+          if (!frameWinAt) frameWinAt = now;
+          if (now - frameWinAt >= 1000) {
+            frameFps = Math.round(frameWinCount * 1000 / (now - frameWinAt));
+            frameWinCount = 0;
+            frameWinAt = now;
+          }
+          hasShot = true;
+          if (shot.naturalWidth && shot.naturalHeight) { frameW = shot.naturalWidth; frameH = shot.naturalHeight; }
+          shot.style.display = 'block';
+          ph.style.display = 'none';
+          layout();
+          setStatus('ok', frameFps ? (frameFps + ' fps') : '已连接');
+          if (prev) setTimeout(function () { try { URL.revokeObjectURL(prev); } catch (e) { /* ignore */ } }, 1200);
+          scheduleFrame();
+        };
+        shot.onerror = function () {
+          frameLoading = false;
+          try { URL.revokeObjectURL(url); } catch (e) { /* ignore */ }
+          if (frameObjUrl === url) frameObjUrl = prev || null;
+          onFrameFail('画面解码失败，重试中…');
+        };
+        shot.src = url;
+      })
+      .catch(function (err) {
+        if (timer) clearTimeout(timer);
+        frameLoading = false;
+        if (stopped) return;
+        if (err && err.status === 403) {
+          var d = (err && err.data) || {};
+          if (d.kicked) stopWith('已被手机端（主机）断开连接。');
+          else stopWith('连接失败：' + (d.error || '令牌错误（默认令牌为 1）'));
+          return;
+        }
+        var msg = (err && err.name === 'AbortError') ? '画面请求超时，重试中…' : ((err && err.message) || '读取画面失败');
+        onFrameFail(msg);
+      });
+  }
+
+  function stopWith(msg) {
+    stopped = true;
+    clearTimeout(frameTimer);
+    if (longTimer) { clearTimeout(longTimer); longTimer = null; }
+    drag = null;
+    setStatus('bad', '已断开');
+    if (bannerText) bannerText.textContent = msg || '连接已断开';
+    if (banner) banner.classList.add('show');
+    try { if (frameObjUrl) URL.revokeObjectURL(frameObjUrl); } catch (e) { /* ignore */ }
+    try { stopAudioStream(); } catch (e) { /* ignore */ }
+  }
+
+  function goBack() {
+    if (inFrame) {
+      try { window.parent.postMessage({ type: 'firefly:embed-close' }, '*'); return; } catch (e) { /* ignore */ }
+    }
+    if (history.length > 1) { try { history.back(); return; } catch (e) { /* ignore */ } }
+    location.href = '/hub';
+  }
+  var btnBack = document.getElementById('btnBack');
+  if (btnBack) btnBack.addEventListener('click', goBack);
+  var bannerBack = document.getElementById('bannerBack');
+  if (bannerBack) bannerBack.addEventListener('click', goBack);
+
+  // ---------------- 远程手机系统键 ----------------
+  var keysEl = document.getElementById('keys');
+  if (keysEl) {
+    keysEl.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('button[data-key]') : null;
+      if (!b || stopped) return;
+      e.preventDefault();
+      postInput({ action: 'key', key: b.getAttribute('data-key') });
+    });
+    keysEl.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  }
+
+  // ---------------- 对方手机声音 → 控制端播放 ----------------
+  // 手机端 /audio.pcm 以 HTTP chunked 持续推送 PCM（48kHz 立体声 16bit 小端），这里用 WebAudio 边收边播。
+  // 播放时带 mute=1：对方手机媒体音量静音（声音只在控制端播放）；关闭页面 / 断开后对方自动恢复音量。
+  var AUDIO_RATE = 48000, AUDIO_CH = 2;
+  var audioState = { on: true, ctx: null, gain: null, abort: null, nextTime: 0, sources: [],
+    leftover: null, chunks: 0, retryTimer: null, started: false, fatal: false, fatalMsg: '' };
+  var btnAudio = document.getElementById('btnAudio');
+  function updateAudioBtn() {
+    if (!btnAudio) return;
+    btnAudio.classList.toggle('on', !!audioState.on);
+    btnAudio.setAttribute('title', audioState.on ? '对方手机声音正在本机播放（点击关闭）' : '声音已关闭（点击播放对方手机声音）');
+  }
+  function audioCanPlay() {
+    return (typeof window.AudioContext !== 'undefined' || typeof window.webkitAudioContext !== 'undefined')
+      && typeof fetch !== 'undefined' && !!window.ReadableStream;
+  }
+  function ensureAudioCtx() {
+    if (audioState.ctx) return audioState.ctx;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    var ctx = null;
+    try { ctx = new AC({ sampleRate: AUDIO_RATE }); } catch (e) { ctx = null; }
+    if (!ctx) { try { ctx = new AC(); } catch (e) { ctx = null; } }
+    if (!ctx) return null;
+    audioState.ctx = ctx;
+    try {
+      audioState.gain = ctx.createGain();
+      audioState.gain.gain.value = 1;
+      audioState.gain.connect(ctx.destination);
+    } catch (e) { audioState.gain = null; }
+    return ctx;
+  }
+  function resumeAudioCtx() {
+    var ctx = audioState.ctx;
+    if (!ctx) return;
+    if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+      try { ctx.resume().catch(function () { /* ignore */ }); } catch (e) { /* ignore */ }
+    }
+  }
+  function stopAudioStream() {
+    audioState.started = false;
+    if (audioState.retryTimer) { clearTimeout(audioState.retryTimer); audioState.retryTimer = null; }
+    if (audioState.abort) { try { audioState.abort.abort(); } catch (e) { /* ignore */ } audioState.abort = null; }
+    audioState.leftover = null;
+    audioState.chunks = 0;
+    audioState.nextTime = 0;
+    var list = audioState.sources || [];
+    for (var i = 0; i < list.length; i++) { try { list[i].stop(); } catch (e) { /* ignore */ } }
+    audioState.sources = [];
+  }
+  function scheduleAudioRetry(delay) {
+    if (stopped || !audioState.on || audioState.fatal) return;
+    if (audioState.retryTimer) return;
+    audioState.retryTimer = setTimeout(function () {
+      audioState.retryTimer = null;
+      if (audioState.on && !stopped && !audioState.fatal) startAudio();
+    }, delay);
+  }
+  function startAudio() {
+    if (stopped || !audioState.on || audioState.started || audioState.fatal) return;
+    if (!audioCanPlay()) {
+      audioState.fatal = true;
+      audioState.fatalMsg = '当前环境不支持音频播放';
+      showToast('声音：当前环境不支持音频播放', true);
+      return;
+    }
+    var ctx = ensureAudioCtx();
+    if (!ctx) {
+      audioState.fatal = true;
+      audioState.fatalMsg = '无法初始化音频输出';
+      showToast('声音：无法初始化音频输出', true);
+      return;
+    }
+    audioState.started = true;
+    audioState.chunks = 0;
+    audioState.leftover = null;
+    audioState.nextTime = 0;
+    resumeAudioCtx();
+    var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    audioState.abort = ctrl;
+    fetch('/audio.pcm?' + qs + '&mute=' + (audioState.on ? '1' : '0') + '&t=' + Date.now(), {
+      cache: 'no-store', signal: ctrl ? ctrl.signal : undefined
+    }).then(function (r) {
+      var ct = (r.headers.get('content-type') || '').toLowerCase();
+      if (!r.ok || ct.indexOf('json') >= 0) {
+        return r.json().catch(function () { return {}; }).then(function (d) {
+          var err = new Error((d && d.error) || ('音频流不可用（' + r.status + '）'));
+          err.fatal = true;
+          throw err;
+        });
+      }
+      return r.body.getReader();
+    }).then(function (reader) {
+      if (!reader) return;
+      return pumpAudio(reader);
+    }).catch(function (err) {
+      audioState.started = false;
+      if (stopped || !audioState.on) return;
+      if (err && (err.name === 'AbortError' || (err.name === 'TypeError' && !audioState.on))) return;
+      if (err && err.fatal) {
+        audioState.fatal = true;
+        var msg = err.message || '不可用';
+        if (audioState.fatalMsg !== msg) {
+          audioState.fatalMsg = msg;
+          showToast('声音：' + msg, true);
+        }
+        return;
+      }
+      scheduleAudioRetry(1500);
+    });
+  }
+  function pumpAudio(reader) {
+    return reader.read().then(function (res) {
+      if (stopped || !audioState.on) { try { reader.cancel(); } catch (e) { /* ignore */ } return; }
+      if (res.done) {
+        audioState.started = false;
+        scheduleAudioRetry(2000);
+        return;
+      }
+      enqueuePcm(res.value);
+      return pumpAudio(reader);
+    });
+  }
+  function enqueuePcm(u8) {
+    var ctx = audioState.ctx;
+    if (!ctx || !u8 || !u8.length) return;
+    var bytes = u8;
+    if (audioState.leftover && audioState.leftover.length) {
+      bytes = new Uint8Array(audioState.leftover.length + u8.length);
+      bytes.set(audioState.leftover, 0);
+      bytes.set(u8, audioState.leftover.length);
+    }
+    var frameBytes = AUDIO_CH * 2;
+    var frames = Math.floor(bytes.length / frameBytes);
+    var used = frames * frameBytes;
+    audioState.leftover = used < bytes.length ? bytes.subarray(used) : null;
+    if (!frames) return;
+    var outRate = ctx.sampleRate || AUDIO_RATE;
+    var outFrames = outRate === AUDIO_RATE ? frames : Math.max(1, Math.round(frames * outRate / AUDIO_RATE));
+    var buf;
+    try { buf = ctx.createBuffer(AUDIO_CH, outFrames, outRate); } catch (e) { return; }
+    var i16 = new Int16Array(bytes.buffer, bytes.byteOffset, frames * AUDIO_CH);
+    for (var ch = 0; ch < AUDIO_CH; ch++) {
+      var data = buf.getChannelData(ch);
+      if (outRate === AUDIO_RATE) {
+        for (var i = 0; i < frames; i++) data[i] = i16[i * AUDIO_CH + ch] / 32768;
+      } else {
+        for (var o = 0; o < outFrames; o++) {
+          var pos = o * AUDIO_RATE / outRate;
+          var i0 = Math.floor(pos), i1 = Math.min(frames - 1, i0 + 1), fr = pos - i0;
+          var a = i16[i0 * AUDIO_CH + ch], b = i16[i1 * AUDIO_CH + ch];
+          data[o] = (a + (b - a) * fr) / 32768;
+        }
+      }
+    }
+    var now = ctx.currentTime;
+    if (!audioState.nextTime || audioState.nextTime < now + 0.015) {
+      audioState.nextTime = now + 0.09;
+    } else if (audioState.nextTime > now + 0.9) {
+      var old = audioState.sources || [];
+      for (var k = 0; k < old.length; k++) { try { old[k].stop(); } catch (e) { /* ignore */ } }
+      audioState.sources = [];
+      audioState.nextTime = now + 0.12;
+    }
+    try {
+      var src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(audioState.gain || ctx.destination);
+      src.onended = function () {
+        var idx = audioState.sources.indexOf(src);
+        if (idx >= 0) audioState.sources.splice(idx, 1);
+      };
+      src.start(audioState.nextTime);
+      audioState.sources.push(src);
+      audioState.nextTime += buf.duration;
+      audioState.chunks++;
+    } catch (e) { /* ignore */ }
+  }
+  function audioGestureResume() {
+    resumeAudioCtx();
+    if (audioState.on && !stopped && !audioState.started && !audioState.fatal) startAudio();
+  }
+  document.addEventListener('pointerdown', audioGestureResume, true);
+  document.addEventListener('keydown', audioGestureResume, true);
+  if (btnAudio) {
+    btnAudio.addEventListener('click', function (e) {
+      e.preventDefault();
+      if (stopped) return;
+      audioState.on = !audioState.on;
+      audioState.fatal = false;
+      audioState.fatalMsg = '';
+      updateAudioBtn();
+      if (audioState.on) startAudio(); else stopAudioStream();
+    });
+  }
+  window.addEventListener('pagehide', function () { stopAudioStream(); });
+  window.addEventListener('beforeunload', function () { stopAudioStream(); });
+
+  // 控制端 Hub 设置弹窗下发的画质/帧率
+  window.addEventListener('message', function (ev) {
+    var d = ev && ev.data;
+    if (!d || typeof d !== 'object' || d.type !== 'firefly:mobile-settings') return;
+    var qv = parseInt(d.q, 10);
+    if (qv >= 30 && qv <= 95) FRAME_Q = qv;
+    var mv = parseInt(d.max, 10);
+    if (mv >= 360 && mv <= 3000) FRAME_MAX = mv;
+    var fv = parseInt(d.fps, 10);
+    if (fv >= 5 && fv <= 60) FRAME_TARGET_FPS = fv;
+    if (!stopped) {
+      clearTimeout(frameTimer);
+      if (!frameLoading) scheduleFrame(0);
+    }
+  });
+
+  // ---------------- 触控手势：轻点 / 滑动 / 长按 ----------------
+  stage.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  stage.addEventListener('pointerdown', function (e) {
+    if (stopped) return;
+    if (e.pointerType === 'mouse' && typeof e.button === 'number' && e.button !== 0) return;
+    if (drag) return; // 只跟踪第一根手指
+    var pt = pointInside(e);
+    if (!pt) return;
+    e.preventDefault();
+    var cx = e.clientX, cy = e.clientY;
+    drag = { start: pt, at: Date.now(), moved: false, longFired: false, pointerId: e.pointerId, cx: cx, cy: cy };
+    try { stage.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    if (longTimer) clearTimeout(longTimer);
+    longTimer = setTimeout(function () {
+      longTimer = null;
+      if (!drag || drag.moved || drag.longFired || stopped) return;
+      drag.longFired = true;
+      var p = drag.start;
+      postInput({ action: 'longpress', x: p.x, y: p.y }).then(function (d) {
+        if (d) ripple(cx, cy, false);
+      });
+    }, LONG_MS);
+  });
+  stage.addEventListener('pointermove', function (e) {
+    if (!drag || e.pointerId !== drag.pointerId || drag.moved) return;
+    var dx = e.clientX - drag.cx, dy = e.clientY - drag.cy;
+    if (Math.sqrt(dx * dx + dy * dy) >= MOVE_TOL) {
+      drag.moved = true;
+      if (longTimer) { clearTimeout(longTimer); longTimer = null; }
+    }
+  });
+  stage.addEventListener('pointerup', function (e) {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    if (longTimer) { clearTimeout(longTimer); longTimer = null; }
+    var d = drag;
+    drag = null;
+    if (stopped || d.longFired) return;
+    var end = mapPoint(e.clientX, e.clientY);
+    if (!end) return;
+    var dist = Math.hypot(end.x - d.start.x, end.y - d.start.y);
+    var dt = Math.max(80, Math.min(1500, Date.now() - d.at));
+    if (dist < MOVE_TOL) {
+      postInput({ action: 'tap', x: end.x, y: end.y }).then(function (r) {
+        if (r) ripple(e.clientX, e.clientY, false);
+      });
+    } else {
+      postInput({ action: 'swipe', x1: d.start.x, y1: d.start.y, x2: end.x, y2: end.y, duration: dt }).then(function (r) {
+        if (r) ripple((d.cx + e.clientX) / 2, (d.cy + e.clientY) / 2, false);
+      });
+    }
+  });
+  stage.addEventListener('pointercancel', function (e) {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    if (longTimer) { clearTimeout(longTimer); longTimer = null; }
+    drag = null;
+  });
+
+  document.addEventListener('visibilitychange', function () {
+    if (stopped) return;
+    if (document.hidden) { clearTimeout(frameTimer); }
+    else { scheduleFrame(0); }
+  });
+
+  // ---------------- 启动 ----------------
+  setStatus('connecting', '连接中…');
+  updateAudioBtn();
+  scheduleFrame(0);
+  if (audioState.on) setTimeout(startAudio, 300);
+})();
+</script>
+</body>
+</html>

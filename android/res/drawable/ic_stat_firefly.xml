@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 通知栏小图标（纯白剪影，透明背景）：不能用自适应图标 mipmap/ic_launcher 当小图标，部分 ROM 会判为无效图标导致 startForeground 异常 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M13.5,2L5,13.5h5.2L9,22l8.8,-12h-5.4z" />
+</vector>

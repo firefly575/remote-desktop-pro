@@ -1,0 +1,71 @@
+{
+  "name": "yinghuo-cloudplay-client",
+  "version": "1.0.0",
+  "description": "远程控制 · 玩家端（Windows 桌面软件）",
+  "main": "main.js",
+  "author": "Yinghuo",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.yinghuo.cloudplay.mesh",
+    "productName": "远程控制 多端互联",
+    "artifactName": "远程控制-多端互联版-${version}.${ext}",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "setup.html",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "icon.ico",
+      "requestedExecutionLevel": "requireAdministrator"
+    },
+    "portable": {
+      "artifactName": "远程控制-多端互联版-${version}.exe",
+      "requestExecutionLevel": "admin"
+    },
+    "extraResources": [
+      {
+        "from": "../host",
+        "to": "host",
+        "filter": [
+          "**/*",
+          "!data/logs/**",
+          "!data/host.log",
+          "!data/audiocap.log",
+          "!data/icon_mirror.log",
+          "!data/device.json",
+          "!logs/**",
+          "!certs/**",
+          "!config.json"
+        ]
+      },
+      {
+        "from": "../web",
+        "to": "web"
+      },
+      {
+        "from": "../node_modules",
+        "to": "host/node_modules"
+      }
+    ]
+  }
+}

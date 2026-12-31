@@ -1,0 +1,1152 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>FIREFLY · 多端互联</title>
+<style>
+  :root {
+    --bg: #060913;
+    --panel: rgba(18, 26, 48, 0.82);
+    --panel-solid: #101830;
+    --line: rgba(140, 165, 255, 0.16);
+    --line-strong: rgba(140, 165, 255, 0.3);
+    --text: #eef2ff;
+    --muted: #8e9cbc;
+    --accent: #6d8bff;
+    --accent2: #a06bff;
+    --green: #3fe0a0;
+    --red: #ff6474;
+    --amber: #ffc861;
+    --font: "PingFang SC", "MiSans", "Microsoft YaHei", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; min-height: 100%; }
+  body {
+    background:
+      radial-gradient(900px 480px at 85% -10%, rgba(108, 139, 255, 0.20), transparent 60%),
+      radial-gradient(760px 420px at -10% 18%, rgba(53, 214, 244, 0.10), transparent 60%),
+      radial-gradient(700px 440px at 50% 115%, rgba(160, 107, 255, 0.14), transparent 62%),
+      linear-gradient(180deg, #070b17 0%, #060913 100%);
+    background-attachment: fixed;
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 14px;
+    line-height: 1.5;
+    padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  }
+  [hidden] { display: none !important; }
+  button, select, input { font-family: inherit; color: inherit; }
+
+  .topbar { padding: calc(16px + env(safe-area-inset-top, 0px)) 16px 8px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .brand h1 { margin: 0; font-size: 19px; font-weight: 800; letter-spacing: .5px; }
+  .brand p { margin: 2px 0 0; font-size: 10px; letter-spacing: 2px; color: var(--muted); font-weight: 600; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 999px; background: rgba(16, 24, 48, 0.72); border: 1px solid var(--line); font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+  .pill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--amber); }
+  .pill.ok { color: #bfe9d8; border-color: rgba(63, 224, 160, 0.32); }
+  .pill.ok .dot { background: var(--green); box-shadow: 0 0 8px var(--green); }
+
+  .tabs { display: flex; gap: 6px; margin: 8px 16px 0; padding: 5px; border-radius: 14px; background: rgba(16, 24, 48, 0.72); border: 1px solid var(--line); }
+  .tabs button { flex: 1; border: 0; background: transparent; color: var(--muted); font-size: 13.5px; font-weight: 700; padding: 9px 6px; border-radius: 10px; transition: background .15s, color .15s; }
+  .tabs button.active { background: linear-gradient(135deg, rgba(109,139,255,.95), rgba(160,107,255,.95)); color: #fff; box-shadow: 0 6px 18px rgba(109,139,255,.28); }
+
+  main { padding: 14px 16px 0; }
+  .card { background: linear-gradient(145deg, rgba(20, 30, 58, .82), rgba(10, 16, 33, .92)); border: 1px solid var(--line); border-radius: 18px; padding: 14px; margin-bottom: 14px; }
+  .card h2 { font-size: 14.5px; margin: 0 0 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .card h2 small { color: var(--muted); font-weight: 400; font-size: 11.5px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px dashed rgba(140, 165, 255, .14); font-size: 13px; }
+  .row:last-child { border-bottom: 0; }
+  .row .k { color: var(--muted); flex: none; }
+  .row .v { font-weight: 650; text-align: right; word-break: break-all; }
+  .ok { color: var(--green); } .bad { color: var(--red); } .warn { color: var(--amber); }
+  .hint { color: var(--muted); font-size: 12px; line-height: 1.7; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.07); padding: 10px 14px; font-size: 13.5px; font-weight: 700; cursor: pointer; transition: transform .1s, border-color .15s; }
+  .btn:active { transform: translateY(1px); }
+  .btn:disabled { opacity: .5; }
+  .btn.primary { background: linear-gradient(135deg, #6d8bff, #a06bff); border: 0; color: #fff; }
+  .btn.sm { padding: 7px 12px; font-size: 12.5px; border-radius: 10px; }
+  .btn.block { width: 100%; padding: 12px; }
+  .btn.amber { background: linear-gradient(135deg, #ffc861, #ff9d1f); border: 0; color: #241503; }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .btn-row .btn { flex: 1; min-width: 120px; }
+  input, select { width: 100%; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: rgba(8, 13, 28, .85); color: var(--text); padding: 0 12px; font-size: 14px; outline: none; }
+  input:focus, select:focus { border-color: rgba(140,165,255,.75); }
+  select option, select optgroup { background: #101830; color: #eef2ff; }
+  label.fl { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 6px; }
+  .msg { margin-top: 8px; font-size: 12.5px; min-height: 18px; }
+
+  /* 远程游戏 */
+  .group-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 2px 0 10px; }
+  .group-head .g-name { font-size: 15px; font-weight: 800; }
+  .group-head .g-ips { font-size: 11px; color: var(--muted); word-break: break-all; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; border: 1px solid transparent; }
+  .badge.pc { background: rgba(109,139,255,.16); border-color: rgba(109,139,255,.4); color: #bcd0ff; }
+  .badge.android { background: rgba(63,224,160,.14); border-color: rgba(63,224,160,.4); color: #a9f2d0; }
+  .badge.self { background: rgba(255,200,97,.14); border-color: rgba(255,200,97,.45); color: #ffe0a6; }
+  .empty { text-align: center; color: var(--muted); padding: 22px 8px; font-size: 13px; line-height: 1.8; }
+  .dev-list .dev-item { padding: 9px 0; border-bottom: 1px dashed rgba(140, 165, 255, .14); }
+  .dev-list .dev-item:last-child { border-bottom: 0; }
+  .dev-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .dev-line .nm { font-weight: 700; font-size: 13.5px; }
+  .dev-ips { font-size: 11.5px; color: var(--muted); margin-top: 3px; word-break: break-all; }
+
+  .toast { position: fixed; left: 50%; bottom: calc(26px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: rgba(20, 30, 58, .97); border: 1px solid var(--line-strong); padding: 10px 18px; border-radius: 999px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 300; max-width: 86vw; text-align: center; }
+  .toast.show { opacity: 1; }
+
+  /* 统一远程游戏浮层：点开设备游戏 / 连接后在本页 iframe 内打开，不再整页跳转到其他设备的页面 */
+  .embed-overlay { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; background: #05070d; }
+  .embed-overlay[hidden] { display: none; }
+  .embed-overlay.fullscreen .embed-bar { display: none; }
+  .embed-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: calc(6px + env(safe-area-inset-top, 0px)) 10px 6px; min-height: 44px; background: #0e1222; border-bottom: 1px solid var(--line); }
+  .embed-bar button { flex: none; height: 32px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--line-strong); background: rgba(255,255,255,.08); color: var(--text); font-size: 13px; font-weight: 700; cursor: pointer; }
+  .embed-bar button:active { transform: translateY(1px); }
+  .embed-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--muted); text-align: right; }
+  .embed-stage { position: relative; flex: 1; min-height: 0; background: #000; }
+  .embed-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
+  .embed-status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; background: rgba(5, 7, 13, .94); color: #cbd6ff; font-size: 13px; line-height: 1.8; }
+  .embed-status[hidden] { display: none; }
+
+  /* 远程控制设置弹窗（浮层刷新键旁「设置」打开：连接方式 / 画质 / 帧率） */
+  .modal-mask { position: fixed; inset: 0; z-index: 320; background: rgba(3, 6, 14, .68); display: flex; align-items: center; justify-content: center; padding: 18px; }
+  .modal-mask[hidden] { display: none; }
+  .modal-card { width: min(92vw, 380px); background: #111a33; border: 1px solid var(--line-strong); border-radius: 16px; padding: 14px 14px 12px; box-shadow: 0 18px 48px rgba(0, 0, 0, .55); }
+  .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .modal-head b { font-size: 15px; }
+  .modal-head button { width: 30px; height: 30px; border-radius: 9px; border: 1px solid var(--line); background: rgba(255, 255, 255, .06); color: var(--text); font-size: 14px; }
+  .set-group { margin-top: 10px; }
+  .set-label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .set-opts { display: flex; flex-wrap: wrap; gap: 6px; }
+  .set-opts button { flex: 1 1 auto; min-width: 64px; height: 34px; padding: 0 8px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255, 255, 255, .05); color: var(--text); font-size: 12.5px; font-weight: 700; }
+  .set-opts button.active { border-color: rgba(109, 139, 255, .95); background: linear-gradient(135deg, rgba(109, 139, 255, .32), rgba(160, 107, 255, .22)); color: #fff; }
+  .modal-foot { display: flex; gap: 8px; margin-top: 14px; }
+  .modal-foot button { flex: 1; height: 38px; border-radius: 10px; }
+
+  /* 连接方式（自动 / 内网直连 / Tailscale / 公网连接）：与参考项目电脑玩家页的「设置 → 连接方式」保持一致 */
+  .conn-opts { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 8px; }
+  .conn-card { text-align: left; width: 100%; border-radius: 13px; border: 1px solid var(--line); background: rgba(16, 24, 48, .72); padding: 10px 12px; cursor: pointer; display: flex; flex-direction: column; gap: 3px; }
+  .conn-card b { font-size: 13.5px; font-weight: 800; }
+  .conn-card span { font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+  .conn-card.active { border-color: rgba(109,139,255,.9); background: linear-gradient(135deg, rgba(109,139,255,.24), rgba(160,107,255,.18)); box-shadow: 0 6px 18px rgba(109,139,255,.18); }
+  .conn-card.active b { color: #fff; }
+  .conn-mode-hint { margin-top: 8px; }
+.auto-entering #tabs, .auto-entering main { display: none !important; }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>FIREFLY</h1>
+      <p>多端互联 · 手机端</p>
+    </div>
+    <span class="pill" id="onlinePill"><i class="dot"></i><span id="onlineText">发现中…</span></span>
+  </header>
+
+  <nav class="tabs" id="tabs">
+    <button type="button" data-tab="devices" class="active">设备</button>
+    <button type="button" data-tab="settings">设置</button>
+  </nav>
+
+  <div class="card" id="autoSplash" style="margin: 16px" hidden>
+    <h2>正在进入电脑玩家页…</h2>
+  </div>
+
+  <main>
+    <!-- 设备：手机端不再单独做「远程游戏」列表页，点电脑直接进入参考项目的电脑玩家页（游戏 / 远程控制 / 设置都在那一页） -->
+    <section id="tab-devices">
+      <div class="card" style="padding: 14px 14px 12px">
+        <h2>在线设备 <small id="devSummary"></small></h2>
+        <div class="btn-row"><button class="btn sm" id="btnRefreshDev" type="button">刷新设备</button></div>
+      </div>
+      <div class="card">
+        <h2>添加设备</h2>
+        <label class="fl" for="addAddr">设备地址</label>
+        <input id="addAddr" type="text" placeholder="例如 100.x.y.z:18770（手机）或 192.168.1.8:18768（电脑）" autocomplete="off" spellcheck="false">
+        <label class="fl" for="addToken">连接令牌</label>
+        <input id="addToken" type="text" placeholder="默认 1" autocomplete="off">
+        <div class="btn-row"><button class="btn primary" id="btnAddDevice" type="button">添加并显示设备</button></div>
+        <div class="msg" id="addMsg"></div>
+      </div>
+      <div id="deviceList"></div>
+    </section>
+
+    <!-- 设置 / 本机被控端 -->
+    <section id="tab-settings" hidden>
+      <div class="card">
+        <h2>连接方式</h2>
+        <div class="conn-opts" id="connModeOpts" role="radiogroup" aria-label="连接方式">
+          <button type="button" class="conn-card" data-cmode="auto"><b>自动</b><span>内网优先，其次 Tailscale / 公网地址</span></button>
+          <button type="button" class="conn-card" data-cmode="lan"><b>内网直连</b><span>只用内网 IP 连接电脑，完全不经过 Tailscale</span></button>
+          <button type="button" class="conn-card" data-cmode="ts"><b>Tailscale</b><span>只用 Tailscale IP 连接电脑</span></button>
+          <button type="button" class="conn-card" data-cmode="public"><b>公网连接</b><span>通过电脑服务端控制台配置的公网地址或公网查找服务连接（无需 Tailscale）</span></button>
+        </div>
+        <div class="hint conn-mode-hint" id="connModeHint"></div>
+      </div>
+
+      <div class="card" id="publicServerCard">
+        <h2>公网查找服务 <span class="badge" id="publicServerPill">未配置</span></h2>
+        <label class="fl" for="publicServerInput">公网服务地址</label>
+        <input id="publicServerInput" type="text" placeholder="例如 http://服务器公网IP:19000?key=xxxxxxxx" autocomplete="off" spellcheck="false" maxlength="240">
+        <div class="btn-row">
+          <button class="btn" id="publicServerRefresh" type="button">重新读取</button>
+          <button class="btn primary" id="publicServerSave" type="button">保存并连接</button>
+        </div>
+        <div class="hint" id="publicServerHint">填入同一台公网服务端地址后保存一次即可（保存在本机应用配置，无需重复填写）；同一公网服务下的电脑和手机无需 Tailscale 也能互相发现并远程控制。</div>
+      </div>
+
+      <div class="card">
+        <h2>本机信息 <span class="badge android">手机端</span></h2>
+        <div class="row"><span class="k">设备名称</span><span class="v" id="devName">—</span></div>
+        <div class="row"><span class="k">设备 ID</span><span class="v" id="devId">—</span></div>
+        <div class="row"><span class="k">内网 IP</span><span class="v" id="lanIps">—</span></div>
+        <div class="row"><span class="k">Tailscale IP</span><span class="v" id="tsIps">—</span></div>
+        <div class="row"><span class="k">被控端口</span><span class="v" id="port">18770</span></div>
+        <div class="row"><span class="k">连接令牌</span><span class="v" id="tokenView">1（默认）</span></div>
+      </div>
+
+      <div class="card">
+        <h2>被控权限</h2>
+        <div class="row"><span class="k">远程服务</span><span class="v" id="agentState">检测中…</span></div>
+        <div class="row"><span class="k">无障碍</span><span class="v" id="accState">检测中…</span></div>
+        <div class="row"><span class="k">屏幕共享</span><span class="v" id="scrState">检测中…</span></div>
+        <div class="row"><span class="k">录音权限</span><span class="v" id="audState">检测中…</span></div>
+        <div class="btn-row">
+          <button class="btn" id="btnAcc" type="button">开启无障碍</button>
+          <button class="btn" id="btnScreen" type="button">开启屏幕共享</button>
+        </div>
+        <div class="btn-row">
+          <button class="btn" id="btnAudioPerm" type="button">申请录制音频权限</button>
+        </div>
+        <div class="hint">被控时把本机声音传到控制端需要录音权限（Android 10 及以上）；申请后请点「允许」。</div>
+      </div>
+
+      <div class="card">
+        <h2>在线控制端 <small id="ownCtrlCount" style="color:var(--muted);font-weight:500">0 个</small></h2>
+        <div id="ownCtrlList"><div class="hint">暂无控制端连接</div></div>
+        <div id="ownKickedList"></div>
+        <div class="btn-row" id="ownCtrlBtns" style="display:none">
+          <button class="btn" id="btnOwnAllowAll" type="button">解除全部断开</button>
+        </div>
+        <div class="hint" id="ownCtrlHint"></div>
+      </div>
+
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <!-- 统一远程游戏浮层：内嵌电脑玩家页 / 手机控制页 -->
+  <div id="embedOverlay" class="embed-overlay" hidden>
+    <div class="embed-bar">
+      <button type="button" id="embedBackBtn">‹ 返回</button>
+      <button type="button" id="embedReloadBtn" title="重新加载">⟳ 刷新</button>
+      <button type="button" id="embedSetBtn" title="设置">⚙ 设置</button>
+      <span class="embed-title" id="embedTitle">远程游戏</span>
+    </div>
+    <div class="embed-stage">
+      <iframe id="embedFrame" class="embed-frame" allow="fullscreen; autoplay; gamepad; pointer-lock; encrypted-media" allowfullscreen></iframe>
+      <div id="embedStatus" class="embed-status" hidden></div>
+    </div>
+  </div>
+
+  <!-- 远程控制设置弹窗：连接方式 / 画质 / 帧率 -->
+  <div id="phoneSetModal" class="modal-mask" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-label="远程控制设置">
+      <div class="modal-head"><b>远程控制设置</b><button type="button" id="phoneSetClose" aria-label="关闭">✕</button></div>
+      <div class="set-group">
+        <span class="set-label">连接方式</span>
+        <div class="set-opts" id="setConnOpts">
+          <button type="button" data-cm="auto">自动</button>
+          <button type="button" data-cm="lan">内网直连</button>
+          <button type="button" data-cm="ts">Tailscale</button>
+          <button type="button" data-cm="public">公网</button>
+        </div>
+      </div>
+      <div class="set-group">
+        <span class="set-label">画质</span>
+        <div class="set-opts" id="setQualityOpts">
+          <button type="button" data-q="55,720">流畅</button>
+          <button type="button" data-q="70,960">标准</button>
+          <button type="button" data-q="80,1280">高清</button>
+          <button type="button" data-q="88,1600">超清</button>
+        </div>
+      </div>
+      <div class="set-group">
+        <span class="set-label">帧率</span>
+        <div class="set-opts" id="setFpsOpts">
+          <button type="button" data-fps="15">15</button>
+          <button type="button" data-fps="30">30</button>
+          <button type="button" data-fps="45">45</button>
+          <button type="button" data-fps="60">60</button>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn" id="phoneSetCancel">取消</button>
+        <button type="button" class="btn primary" id="phoneSetSave">保存并应用</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var STORE_TOKEN = 'cp_remote_token';
+  var STORE_CONN = 'cp_conn_mode';
+  var overview = { self_id: '', devices: [] };
+  var lastDevSig = '';
+  var activeTab = 'devices';
+  var toastTimer = null;
+  var STORE_LAST_PC = 'cp_last_pc';
+  var STORE_MOBILE_Q = 'ff_mobile_quality';
+  var STORE_MOBILE_FPS = 'ff_mobile_fps';
+  var embedDev = null;
+  var embedIsMobile = false;
+  function mobileQuality() {
+    var raw = '70,960';
+    try { raw = localStorage.getItem(STORE_MOBILE_Q) || raw; } catch (e) { /* ignore */ }
+    var parts = String(raw).split(',');
+    var q = parseInt(parts[0], 10), max = parseInt(parts[1], 10);
+    if (!(q >= 30 && q <= 95)) q = 70;
+    if (!(max >= 360 && max <= 3000)) max = 960;
+    return { raw: q + ',' + max, q: q, max: max };
+  }
+  function mobileFps() {
+    var v = 30;
+    try { v = parseInt(localStorage.getItem(STORE_MOBILE_FPS) || '30', 10); } catch (e) { v = 30; }
+    return (v === 15 || v === 30 || v === 45 || v === 60) ? v : 30;
+  }
+  function withMobileParams(url) {
+    if (!url || url.indexOf('/mobile') < 0) return url;
+    var qq = mobileQuality();
+    try {
+      var u = new URL(url, location.href);
+      u.searchParams.set('q', String(qq.q));
+      u.searchParams.set('max', String(qq.max));
+      u.searchParams.set('fps', String(mobileFps()));
+      return u.toString();
+    } catch (e) {
+      var sep = url.indexOf('?') >= 0 ? '&' : '?';
+      return url + sep + 'q=' + qq.q + '&max=' + qq.max + '&fps=' + mobileFps();
+    }
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function savedToken() {
+    try { return localStorage.getItem(STORE_TOKEN) || '1'; } catch (e) { return '1'; }
+  }
+  function saveToken(t) {
+    try { localStorage.setItem(STORE_TOKEN, t || '1'); } catch (e) { /* ignore */ }
+  }
+  // 连接方式：auto=内网优先自动切换；lan=只用内网直连（完全不经过 Tailscale）；ts=只用 Tailscale；public=只用电脑服务端配置的公网地址
+  function connMode() {
+    try { var v = localStorage.getItem(STORE_CONN); return (v === 'lan' || v === 'ts' || v === 'public') ? v : 'auto'; } catch (e) { return 'auto'; }
+  }
+  function connModeLabel(m) { return m === 'lan' ? '内网直连' : m === 'ts' ? 'Tailscale' : m === 'public' ? '公网连接' : '自动'; }
+  function renderConnModeUI() {
+    var mode = connMode();
+    var box = $('connModeOpts');
+    if (box) {
+      var cards = box.querySelectorAll('.conn-card');
+      for (var i = 0; i < cards.length; i++) cards[i].classList.toggle('active', cards[i].getAttribute('data-cmode') === mode);
+    }
+    var hint = $('connModeHint');
+    if (hint) {
+      hint.textContent = '当前：' + connModeLabel(mode) + (mode === 'lan'
+        ? '（只用内网 IP 连接电脑，需与电脑在同一 Wi-Fi，不会回退到 Tailscale）'
+        : mode === 'ts'
+          ? '（只用 Tailscale IP 连接电脑）'
+          : mode === 'public'
+            ? '（只用电脑服务端控制台配置的公网地址连接，无需 Tailscale）'
+            : '（优先内网直连，否则自动走 Tailscale / 公网地址）');
+    }
+  }
+  function setConnMode(m) {
+    if (m !== 'auto' && m !== 'lan' && m !== 'ts' && m !== 'public') return;
+    try { localStorage.setItem(STORE_CONN, m); } catch (e) { /* ignore */ }
+    renderConnModeUI();
+    toast('连接方式已切换为「' + connModeLabel(m) + '」');
+    lastDevSig = '';
+    loadOverview(true);
+  }
+  function toast(msg) {
+    var t = $('toast');
+    t.textContent = msg || '';
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove('show'); }, 2200);
+  }
+  function api(path, opts) {
+    opts = opts || {};
+    var headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
+    var p = fetch(path, Object.assign({ cache: 'no-store' }, opts, { headers: headers })).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        if (!res.ok) throw new Error(data.error || ('请求失败（' + res.status + '）'));
+        return data;
+      });
+    });
+    return p;
+  }
+  function callBridge(name, arg) {
+    try {
+      var b = window.FireflyNative;
+      if (b && typeof b[name] === 'function') return arg === undefined ? b[name]() : b[name](arg);
+    } catch (e) { /* ignore */ }
+    return null;
+  }
+
+  // ---------------- 统一远程游戏浮层（当前页 iframe 内打开，不再整页跳转） ----------------
+  var embedOpen = false;
+  var embedHistory = false;
+  var embedUrl = '';
+  var embedLoadTimer = null;
+  var embedReady = false;
+
+  function embedRefreshList() {
+    if (activeTab === 'devices') loadOverview(true);
+    refreshNow();
+  }
+
+  function openEmbed(url, title) {
+    if (!url) return;
+    var finalUrl = withMobileParams(url);
+    embedUrl = finalUrl;
+    embedIsMobile = finalUrl.indexOf('/mobile') >= 0;
+    var setBtn = $('embedSetBtn');
+    if (setBtn) setBtn.style.display = embedIsMobile ? '' : 'none';
+    var ov = $('embedOverlay'), frame = $('embedFrame'), st = $('embedStatus');
+    if (!ov || !frame) { window.location.href = finalUrl; return; }
+    embedReady = false;
+    ov.classList.remove('fullscreen');
+    $('embedTitle').textContent = title || '远程游戏';
+    if (st) { st.hidden = false; st.textContent = '正在进入远程游戏…'; }
+    clearTimeout(embedLoadTimer);
+    embedLoadTimer = setTimeout(function () {
+      if (!embedOpen || embedReady) return;
+      if (st) {
+        st.hidden = false;
+        st.textContent = '页面加载较慢…请确认对方设备在线、网络互通；可点上方「刷新」重试，或点「返回」回到列表。';
+      }
+    }, 9000);
+    ov.hidden = false;
+    try { frame.src = finalUrl; } catch (e) { window.location.href = finalUrl; return; }
+    if (!embedOpen) {
+      embedOpen = true;
+      try {
+        history.pushState({ fireflyEmbed: true }, '', location.href);
+        embedHistory = true;
+      } catch (e) { embedHistory = false; }
+    }
+  }
+
+  function closeEmbed(fromHistory) {
+    if (!embedOpen) return;
+    closePhoneSet();
+    embedOpen = false;
+    embedReady = false;
+    embedDev = null;
+    clearTimeout(embedLoadTimer);
+    var ov = $('embedOverlay'), frame = $('embedFrame'), st = $('embedStatus');
+    if (frame) { try { frame.src = 'about:blank'; } catch (e) { /* ignore */ } }
+    if (ov) { ov.hidden = true; ov.classList.remove('fullscreen'); }
+    if (st) st.hidden = true;
+    // 内嵌玩家页可能已通过原生桥进入横屏全屏，返回列表时恢复竖屏
+    callBridge('exitFullscreen');
+    var wasHistory = embedHistory;
+    embedHistory = false;
+    if (!fromHistory && wasHistory) {
+      try { history.back(); } catch (e) { /* ignore */ }
+    }
+    embedRefreshList();
+  }
+
+  function reloadEmbed() {
+    if (!embedOpen || !embedUrl) return;
+    var frame = $('embedFrame'), st = $('embedStatus');
+    if (!frame) return;
+    embedReady = false;
+    if (st) { st.hidden = false; st.textContent = '正在重新加载…'; }
+    clearTimeout(embedLoadTimer);
+    embedLoadTimer = setTimeout(function () {
+      if (!embedOpen || embedReady) return;
+      if (st) {
+        st.hidden = false;
+        st.textContent = '页面加载较慢…可点「刷新」重试，或点「返回」回到列表。';
+      }
+    }, 9000);
+    try { frame.src = embedUrl + (embedUrl.indexOf('?') >= 0 ? '&' : '?') + '_r=' + Date.now(); } catch (e) { /* ignore */ }
+  }
+
+  (function bindEmbedOverlay() {
+    var frame = $('embedFrame');
+    var back = $('embedBackBtn');
+    var reload = $('embedReloadBtn');
+    if (back) back.addEventListener('click', function () { closeEmbed(false); });
+    if (reload) reload.addEventListener('click', reloadEmbed);
+    if (frame) {
+      frame.addEventListener('load', function () {
+        if (!embedOpen) return;
+        embedReady = true;
+        clearTimeout(embedLoadTimer);
+        var st = $('embedStatus');
+        if (st) st.hidden = true;
+      });
+    }
+    // 手机实体返回键：WebView goBack 触发 popstate，关闭浮层回到统一列表
+    window.addEventListener('popstate', function () {
+      if (embedOpen) closeEmbed(true);
+    });
+    window.addEventListener('message', function (ev) {
+      var d = ev && ev.data;
+      if (!d || typeof d !== 'object') return;
+      var f = $('embedFrame');
+      if (!f || ev.source !== f.contentWindow) return;
+      if (d.type === 'firefly:embed-close') {
+        closeEmbed(false);
+      } else if (d.type === 'firefly:embed-fullscreen') {
+        var ov = $('embedOverlay');
+        if (ov) ov.classList.toggle('fullscreen', !!d.on);
+        callBridge(d.on ? 'enterFullscreen' : 'exitFullscreen');
+      } else if (d.type === 'firefly:embed-error') {
+        var msg = d.message || '远程游戏连接失败';
+        closeEmbed(false);
+        toast(msg);
+      } else if (d.type === 'firefly:embed-ready') {
+        embedReady = true;
+        clearTimeout(embedLoadTimer);
+        var st = $('embedStatus');
+        if (st) st.hidden = true;
+      }
+    });
+  })();
+
+  // ---------------- 远程控制设置弹窗（连接方式 / 画质 / 帧率） ----------------
+  var phoneSet = { conn: 'auto', q: '70,960', fps: 30 };
+  function paintOpts(sel, attr, val) {
+    var box = document.querySelector(sel);
+    if (!box) return;
+    var bs = box.querySelectorAll('button');
+    for (var i = 0; i < bs.length; i++) bs[i].classList.toggle('active', bs[i].getAttribute(attr) === String(val));
+  }
+  function paintPhoneSet() {
+    paintOpts('#setConnOpts', 'data-cm', phoneSet.conn);
+    paintOpts('#setQualityOpts', 'data-q', phoneSet.q);
+    paintOpts('#setFpsOpts', 'data-fps', phoneSet.fps);
+  }
+  function openPhoneSet() {
+    phoneSet.conn = connMode();
+    phoneSet.q = mobileQuality().raw;
+    phoneSet.fps = mobileFps();
+    paintPhoneSet();
+    var m = $('phoneSetModal');
+    if (m) m.hidden = false;
+  }
+  function closePhoneSet() {
+    var m = $('phoneSetModal');
+    if (m) m.hidden = true;
+  }
+  function savePhoneSet() {
+    var oldConn = connMode();
+    try {
+      localStorage.setItem(STORE_CONN, phoneSet.conn);
+      localStorage.setItem(STORE_MOBILE_Q, phoneSet.q);
+      localStorage.setItem(STORE_MOBILE_FPS, String(phoneSet.fps));
+    } catch (e) { /* ignore */ }
+    renderConnModeUI();
+    closePhoneSet();
+    if (!embedOpen) return;
+    var qp = String(phoneSet.q).split(',');
+    var qNum = parseInt(qp[0], 10) || 70, maxNum = parseInt(qp[1], 10) || 960;
+    var fpsNum = parseInt(phoneSet.fps, 10) || 30;
+    var frame = $('embedFrame');
+    if (phoneSet.conn !== oldConn && embedDev && embedDev.id) {
+      toast('正在按新连接方式重新连接…');
+      api('/api/hub/connect', {
+        method: 'POST',
+        body: JSON.stringify({ device_id: embedDev.id, via: preferredVia(embedDev), token: tokenForDevice(embedDev), conn: phoneSet.conn })
+      }).then(function (r) {
+        if (!r || !r.ok) throw new Error((r && r.error) || '重新连接失败');
+        var url = r.embed_url || r.url || '';
+        if (!url) throw new Error('无法获取新的连接地址');
+        embedUrl = withMobileParams(url);
+        if (frame) frame.src = embedUrl;
+        toast('设置已应用（' + connModeLabel(phoneSet.conn) + '）');
+      }).catch(function (err) {
+        toast('连接方式切换失败：' + ((err && err.message) || '无法连接'));
+      });
+      return;
+    }
+    if (embedUrl) embedUrl = withMobileParams(embedUrl);
+    try {
+      if (frame && frame.contentWindow) frame.contentWindow.postMessage({ type: 'firefly:mobile-settings', q: qNum, max: maxNum, fps: fpsNum }, '*');
+    } catch (e) { /* ignore */ }
+    toast('设置已应用');
+  }
+  (function bindPhoneSet() {
+    var btn = $('embedSetBtn');
+    if (btn) btn.addEventListener('click', function () { if (embedOpen) openPhoneSet(); });
+    var close = $('phoneSetClose');
+    if (close) close.addEventListener('click', closePhoneSet);
+    var cancel = $('phoneSetCancel');
+    if (cancel) cancel.addEventListener('click', closePhoneSet);
+    var save = $('phoneSetSave');
+    if (save) save.addEventListener('click', savePhoneSet);
+    var modal = $('phoneSetModal');
+    if (modal) modal.addEventListener('click', function (e) { if (e.target === modal) closePhoneSet(); });
+    function bindOpts(sel, attr, key, parse) {
+      var box = document.querySelector(sel);
+      if (!box) return;
+      box.addEventListener('click', function (e) {
+        var b = e.target && e.target.closest ? e.target.closest('button[' + attr + ']') : null;
+        if (!b) return;
+        var v = b.getAttribute(attr);
+        phoneSet[key] = parse ? parse(v) : v;
+        paintPhoneSet();
+      });
+    }
+    bindOpts('#setConnOpts', 'data-cm', 'conn', null);
+    bindOpts('#setQualityOpts', 'data-q', 'q', null);
+    bindOpts('#setFpsOpts', 'data-fps', 'fps', function (v) { return parseInt(v, 10) || 30; });
+  })();
+
+  function setMsg(id, msg, isErr) {
+    var n = $(id);
+    if (!n) return;
+    n.textContent = msg || '';
+    n.style.color = isErr ? 'var(--red)' : 'var(--green)';
+  }
+
+  // ---------------- tabs ----------------
+  function switchTab(name) {
+    activeTab = name;
+    var btns = document.querySelectorAll('#tabs button');
+    for (var i = 0; i < btns.length; i++) btns[i].classList.toggle('active', btns[i].getAttribute('data-tab') === name);
+    var secs = { devices: 'tab-devices', settings: 'tab-settings' };
+    Object.keys(secs).forEach(function (k) { $(secs[k]).hidden = k !== name; });
+    if (name === 'devices') loadOverview(true);
+    if (name === 'settings') { renderConnModeUI(); loadDeviceStatus(); loadPublicServer(false); }
+  }
+  $('tabs').addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('button[data-tab]') : null;
+    if (b) switchTab(b.getAttribute('data-tab'));
+  });
+
+  // ---------------- overview ----------------
+  function preferredVia(dev) {
+    var mode = connMode();
+    // 严格模式：内网直连完全不经过 Tailscale；Tailscale / 公网连接也只使用对应线路的端点
+    if (mode === 'lan') return 'lan';
+    if (mode === 'ts') return 'tailscale';
+    if (mode === 'public') return 'public';
+    var eps = dev.endpoints || [];
+    var reach = {};
+    (dev.reachable_ips || []).forEach(function (ip) { reach[ip] = true; });
+    // 自动：同一内网下优先走内网直连：探测可达的内网地址 > 探测可达的其它地址（跨网段 / Tailscale / 公网）> 已保存地址 > 内网 > Tailscale > 公网
+    for (var l = 0; l < eps.length; l++) if (eps[l].type === 'lan' && reach[eps[l].ip]) return 'lan';
+    for (var r = 0; r < eps.length; r++) if (eps[r].type !== 'saved' && reach[eps[r].ip]) return eps[r].type;
+    for (var k = 0; k < eps.length; k++) if (eps[k].type === 'saved') return 'saved';
+    for (var i = 0; i < eps.length; i++) if (eps[i].type === 'lan') return 'lan';
+    for (var j = 0; j < eps.length; j++) if (eps[j].type === 'tailscale') return 'tailscale';
+    for (var q = 0; q < eps.length; q++) if (eps[q].type === 'public') return 'public';
+    return '';
+  }
+  var STORE_DEV_TOKENS = 'cp_device_tokens';
+  function deviceTokens() {
+    try { return JSON.parse(localStorage.getItem(STORE_DEV_TOKENS) || '{}') || {}; } catch (e) { return {}; }
+  }
+  function tokenForDevice(dev) {
+    var map = deviceTokens();
+    if (dev) {
+      if (dev.address && map[dev.address]) return map[dev.address];
+      if (dev.id && map[dev.id]) return map[dev.id];
+    }
+    return savedToken();
+  }
+  function rememberDeviceToken(address, id, token) {
+    var map = deviceTokens();
+    if (address) map[address] = token;
+    if (id) map[id] = token;
+    try { localStorage.setItem(STORE_DEV_TOKENS, JSON.stringify(map)); } catch (e) { /* ignore */ }
+  }
+  function ipText(dev) {
+    var parts = [];
+    if (dev.lan_ips && dev.lan_ips.length) parts.push('内网 ' + dev.lan_ips.join(' / '));
+    if (dev.tailscale_ips && dev.tailscale_ips.length) parts.push('Tailscale ' + dev.tailscale_ips.join(' / '));
+    if (dev.pub_host && (dev.pub_http_port || dev.pub_https_port)) {
+      parts.push('公网服务 ' + dev.pub_host + ':' + (dev.pub_https_port || dev.pub_http_port));
+    }
+    return parts.join(' · ') || '未获取到地址';
+  }
+  function loadOverview(forceRender) {
+    if (forceRender) { lastDevSig = ''; }
+    return api('/api/hub/overview').then(function (ov) {
+      overview = ov || { self_id: '', devices: [] };
+      var allDevs = overview.devices || [];
+      var n = 0, offN = 0;
+      allDevs.forEach(function (d) { if (d.online === false) offN++; else n++; });
+      $('onlinePill').className = n ? 'pill ok' : 'pill';
+      $('onlineText').textContent = n + ' 台设备在线' + (offN ? ' · ' + offN + ' 台已保存离线' : '');
+      renderDevices();
+    }).catch(function (err) {
+      $('onlinePill').className = 'pill';
+      $('onlineText').textContent = '本机服务异常';
+    });
+  }
+  function refreshNow() {
+    return api('/api/hub/refresh', { method: 'POST', body: '{}' }).catch(function () {});
+  }
+
+  // ---------------- 设备选择（手机端唯一入口：电脑 → 参考项目电脑玩家页；手机 → 手机控制页） ----------------
+  function lastPcId() {
+    try { return localStorage.getItem(STORE_LAST_PC) || ''; } catch (e) { return ''; }
+  }
+  function saveLastPc(id) {
+    try { if (id) localStorage.setItem(STORE_LAST_PC, id); } catch (e) { /* ignore */ }
+  }
+  function onlinePcDevices() {
+    return (overview.devices || []).filter(function (d) { return d.kind !== 'android' && !d.self && d.online !== false; });
+  }
+  function renderDevices() {
+    var list = $('deviceList');
+    if (!list) return;
+    var devices = overview.devices || [];
+    var n = 0, offN = 0;
+    devices.forEach(function (d) { if (d.online === false) offN++; else n++; });
+    $('devSummary').textContent = n + ' 台在线' + (offN ? ' · ' + offN + ' 台已保存离线' : '');
+    var sig = JSON.stringify(devices.map(function (d) {
+      return [d.id, d.name, d.kind, d.online, d.self ? 1 : 0, d.saved ? 1 : 0, d.address || ''];
+    }));
+    if (sig === lastDevSig) return;
+    lastDevSig = sig;
+    list.innerHTML = '';
+      if (!devices.length) {
+      list.innerHTML = '<div class="empty">未发现设备，正在自动搜索内网设备…<br>跨网络使用请在「设置 → 公网查找服务」填写同一台公网服务端地址。</div>';
+      return;
+    }
+    devices.forEach(function (dev) {
+      var card = document.createElement('div');
+      card.className = 'card';
+      var head = document.createElement('div');
+      head.className = 'group-head';
+      head.innerHTML =
+        '<span class="badge ' + (dev.kind === 'android' ? 'android' : 'pc') + '">' + esc(dev.kind_label || (dev.kind === 'android' ? '手机端' : '电脑端')) + '</span>' +
+        (dev.self ? '<span class="badge self">本机</span>' : '') +
+        '<span class="g-name">' + esc(dev.name || '设备') + '</span>' +
+        '<span class="g-ips">' + esc(ipText(dev)) + '</span>';
+      if (dev.saved && !dev.self) {
+        var rmBtn = document.createElement('button');
+        rmBtn.type = 'button';
+        rmBtn.className = 'btn sm';
+        rmBtn.textContent = '移除';
+        rmBtn.style.marginLeft = 'auto';
+        rmBtn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          removeSavedDevice(dev.address || '');
+        });
+        head.appendChild(rmBtn);
+      }
+      card.appendChild(head);
+      if (dev.self) {
+        list.appendChild(card);
+        return;
+      }
+      if (dev.online === false) {
+        var offMsg = document.createElement('div');
+        offMsg.className = 'empty';
+        offMsg.style.padding = '10px 0 4px';
+        offMsg.textContent = '已保存的设备当前离线';
+        card.appendChild(offMsg);
+        list.appendChild(card);
+        return;
+      }
+      if (dev.kind !== 'android') {
+        // 电脑端：直接打开参考项目的电脑玩家页（远程运行电脑游戏 / 远程控制 / 设置都在这一页里）
+        var row = document.createElement('div');
+        row.className = 'btn-row';
+        var openBtn = document.createElement('button');
+        openBtn.type = 'button';
+        openBtn.className = 'btn primary';
+        openBtn.textContent = '打开电脑玩家页';
+        openBtn.addEventListener('click', function () { openPcPlayer(dev, openBtn, ''); });
+        row.appendChild(openBtn);
+        var deskBtn = document.createElement('button');
+        deskBtn.type = 'button';
+        deskBtn.className = 'btn';
+        deskBtn.textContent = '远程控制桌面';
+        deskBtn.addEventListener('click', function () { openPcPlayer(dev, deskBtn, 'desktop'); });
+        row.appendChild(deskBtn);
+        card.appendChild(row);
+        list.appendChild(card);
+        return;
+      }
+      // 手机端：打开手机控制页（浮层内嵌新页面 /mobile：整页播放对方屏幕 + 手势/系统键转发）
+      // 其它手机上扫描到的游戏不在本页展示
+      var pRow = document.createElement('div');
+      pRow.className = 'btn-row';
+      var pBtn = document.createElement('button');
+      pBtn.type = 'button';
+      pBtn.className = 'btn primary';
+      pBtn.textContent = '远程控制该手机';
+      pBtn.addEventListener('click', function () { openPhone(dev, pBtn); });
+      pRow.appendChild(pBtn);
+      card.appendChild(pRow);
+      list.appendChild(card);
+    });
+  }
+
+  // 电脑玩家页（参考项目页面：游戏 / 远程控制 / 设置）像参考项目 Android 壳一样顶层直接打开，
+  // 保证 WebCodecs 解码、自签 HTTPS、全屏与触控全部按参考项目工作；手机控制页（/mobile，兼容 /controller）用当前页浮层内嵌。
+  function openRemoteTarget(url, title) {
+    if (!url) return false;
+    if (url.indexOf('/mobile') >= 0 || url.indexOf('/controller') >= 0) { openEmbed(url, title); return true; }
+    window.location.href = url;
+    return true;
+  }
+
+  function pcPageUrl(dev, tab, token) {
+    return api('/api/hub/connect', {
+      method: 'POST',
+      body: JSON.stringify({
+        device_id: dev.id, via: preferredVia(dev), token: token || tokenForDevice(dev),
+        tab: tab || '', conn: connMode()
+      })
+    }).then(function (r) {
+      if (!r.ok) throw new Error(r.error || '连接失败');
+      var url = r.embed_url || r.url || '';
+      if (!url) throw new Error(r.message || '无法打开电脑玩家页');
+      saveLastPc(dev.id);
+      return url;
+    });
+  }
+
+  // 打开参考项目的电脑玩家页（tab='' 默认「游戏」页；tab='desktop' 直接进「远程控制」页）
+  function openPcPlayer(dev, btn, tab) {
+    if (btn && btn.disabled) return;
+    var old = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = '打开中…'; }
+    pcPageUrl(dev, tab).then(function (url) {
+      window.location.href = url;
+    }).catch(function (err) {
+      if (btn) { btn.disabled = false; btn.textContent = old; }
+      toast((err && err.message) || '打开失败');
+    });
+  }
+
+  function openPhone(dev, btn) {
+    if (btn && btn.disabled) return;
+    var old = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = '连接中…'; }
+    embedDev = dev;
+    api('/api/hub/connect', {
+      method: 'POST',
+      body: JSON.stringify({ device_id: dev.id, via: preferredVia(dev), token: tokenForDevice(dev), conn: connMode() })
+    }).then(function (r) {
+      if (btn) { btn.disabled = false; btn.textContent = old; }
+      if (!r.ok) throw new Error(r.error || '连接失败');
+      openRemoteTarget(r.embed_url || r.url, (dev.name || '手机端') + ' · 手机控制');
+    }).catch(function (err) {
+      if (btn) { btn.disabled = false; btn.textContent = old; }
+      toast((err && err.message) || '连接失败');
+    });
+  }
+
+  function removeSavedDevice(address) {
+    if (!address) { toast('缺少设备地址'); return; }
+    api('/api/hub/saved/remove', { method: 'POST', body: JSON.stringify({ address: address }) })
+      .then(function () {
+        toast('已移除设备');
+        refreshNow();
+        loadOverview(true);
+      }).catch(function (err) { toast((err && err.message) || '移除失败'); });
+  }
+  $('btnAddDevice').addEventListener('click', function () {
+    var addr = ($('addAddr').value || '').trim();
+    var token = ($('addToken').value || '').trim() || '1';
+    if (!addr) { setMsg('addMsg', '请填写设备地址', true); return; }
+    setMsg('addMsg', '正在探测设备…', false);
+    api('/api/hub/saved/add', { method: 'POST', body: JSON.stringify({ address: addr, token: token }) })
+      .then(function (r) {
+        rememberDeviceToken(r.address || addr, r.device && r.device.id, token);
+        setMsg('addMsg', r.message || '已添加设备', false);
+        $('addAddr').value = '';
+        refreshNow();
+        loadOverview(true);
+      }).catch(function (err) {
+        setMsg('addMsg', (err && err.message) || '添加失败', true);
+      });
+  });
+
+  // ---------------- settings ----------------
+  var ownToken = '1';
+  var ownCtrlSig = '';
+  function renderOwnControllers(d) {
+    var list = d.controllers || [];
+    var kicked = d.kicked || [];
+    $('ownCtrlCount').textContent = list.length + ' 个在线';
+    var sig = JSON.stringify(list.map(function (c) { return [c.id, c.label, c.ip]; }))
+      + '|' + kicked.map(function (c) { return c.id; }).join(',');
+    if (sig === ownCtrlSig) return;
+    ownCtrlSig = sig;
+    var box = $('ownCtrlList');
+    if (!list.length) {
+      box.innerHTML = '<div class="hint">暂无控制端连接</div>';
+    } else {
+      box.innerHTML = list.map(function (c) {
+        return '<div class="row"><span class="k">' + esc(c.label || '控制端') + ' · ' + esc(c.ip || '')
+          + '</span><span class="v"><button class="btn" type="button" data-ownkick="' + esc(c.id)
+          + '" style="height:28px;padding:0 10px;font-size:12px">断开</button></span></div>';
+      }).join('');
+    }
+    var kb = $('ownKickedList');
+    kb.innerHTML = kicked.length
+      ? '<div class="hint" style="color:var(--amber)">已断开：' + kicked.map(function (c) { return esc(c.label || c.id); }).join('、') + '</div>'
+      : '';
+    $('ownCtrlBtns').style.display = kicked.length ? '' : 'none';
+  }
+  function loadOwnControllers() {
+    api('/api/controllers?token=' + encodeURIComponent(ownToken)).then(function (d) {
+      if (d && d.ok) { $('ownCtrlHint').textContent = ''; renderOwnControllers(d); }
+    }).catch(function (e) {
+      $('ownCtrlCount').textContent = '读取失败';
+      $('ownCtrlHint').textContent = (e && e.message) || '读取失败';
+    });
+  }
+  function kickOwnController(id) {
+    api('/api/controllers/kick?token=' + encodeURIComponent(ownToken), {
+      method: 'POST',
+      body: JSON.stringify({ id: id })
+    }).then(function () {
+      ownCtrlSig = '';
+      loadOwnControllers();
+      toast(id === '*' ? '已解除全部断开' : '已断开该控制端');
+    }).catch(function (e) { toast((e && e.message) || '操作失败'); });
+  }
+  $('ownCtrlList').addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('[data-ownkick]') : null;
+    if (!b) return;
+    kickOwnController(b.getAttribute('data-ownkick'));
+  });
+  $('btnOwnAllowAll').addEventListener('click', function () { kickOwnController('*'); });
+  $('connModeOpts').addEventListener('click', function (e) {
+    var card = e.target && e.target.closest ? e.target.closest('.conn-card') : null;
+    if (!card) return;
+    setConnMode(card.getAttribute('data-cmode'));
+  });
+
+  // ---------------- 公网查找服务（同一公网服务端地址下互相发现 / 中转，无需 Tailscale） ----------------
+  var publicServerState = {};
+  var publicServerInputBound = false;
+  function renderPublicServerUI(pillText, hintText, isErr) {
+    var st = publicServerState || {};
+    var input = $('publicServerInput');
+    var configured = !!st.configured || !!(input && input.value.trim());
+    var pill = $('publicServerPill');
+    if (pill) {
+      pill.textContent = pillText || (!configured ? '未配置' : (st.connected ? '已连接' : '已保存'));
+      pill.style.color = configured && st.connected ? 'var(--green)' : (configured && st.error && !st.connected ? 'var(--red)' : 'var(--muted)');
+      pill.style.borderColor = configured && st.connected ? 'rgba(42,213,154,.45)' : '';
+    }
+    var hint = $('publicServerHint');
+    if (hint) {
+      var text = hintText || '';
+      if (!text) {
+        if (!configured) text = '填入同一台公网服务端地址后保存一次即可（保存在本机应用配置，无需重复填写）；同一公网服务下的电脑和手机无需 Tailscale 也能互相发现并远程控制。';
+        else if (st.error) text = '已保存，但暂未连上公网服务端：' + st.error;
+        else if (st.connected) {
+          var devs = st.devices || [];
+          var sp = st.self_ports || {};
+          var ports = sp.http ? (' 本机公网转发端口：HTTP ' + sp.http + (sp.https ? ' / HTTPS ' + sp.https : '') + '。') : '';
+          text = '已连接公网服务端：同时发现 ' + devs.length + ' 台其它设备。' + ports;
+        } else text = '已保存公网服务地址，正在连接公网服务端…';
+      }
+      hint.textContent = text;
+      hint.style.color = isErr ? 'var(--red)' : '';
+    }
+  }
+  function loadPublicServer(force) {
+    return api('/api/hub/public-server').then(function (st) {
+      publicServerState = st || {};
+      var input = $('publicServerInput');
+      if (input && (force || document.activeElement !== input)) input.value = st.address || '';
+      renderPublicServerUI();
+    }).catch(function (err) {
+      if (force) renderPublicServerUI('读取失败', '读取公网服务设置失败：' + ((err && err.message) || err), true);
+    });
+  }
+  function savePublicServer() {
+    var input = $('publicServerInput');
+    if (!input) return;
+    var raw = (input.value || '').trim();
+    var btn = $('publicServerSave');
+    if (btn) btn.disabled = true;
+    renderPublicServerUI('保存中…', '正在保存公网服务地址并连接…', false);
+    api('/api/hub/public-server', { method: 'POST', body: JSON.stringify({ address: raw }) })
+      .then(function (st) {
+        if (st && st.ok === false) throw new Error(st.error || '保存失败');
+        publicServerState = st || {};
+        input.value = st.address || raw;
+        renderPublicServerUI();
+        toast(raw ? '公网服务地址已保存' : '已清空公网服务地址');
+        refreshNow();
+        loadOverview(true);
+      }).catch(function (err) {
+        renderPublicServerUI('保存失败', '保存失败：' + ((err && err.message) || err), true);
+        toast((err && err.message) || '保存公网服务地址失败');
+      }).then(function () { if (btn) btn.disabled = false; });
+  }
+  if ($('publicServerSave')) $('publicServerSave').addEventListener('click', savePublicServer);
+  if ($('publicServerRefresh')) $('publicServerRefresh').addEventListener('click', function () { loadPublicServer(true); });
+  if ($('publicServerInput')) $('publicServerInput').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); savePublicServer(); }
+  });
+
+  function setAudState(supported, granted) {
+    var el = $('audState');
+    if (!el) return;
+    if (supported === false) {
+      el.textContent = '系统不支持';
+      el.className = 'v bad';
+      return;
+    }
+    el.textContent = granted ? '已授权' : '未授权';
+    el.className = 'v ' + (granted ? 'ok' : 'bad');
+  }
+
+  function loadDeviceStatus() {
+    api('/api/device').then(function (d) {
+      $('devName').textContent = d.name || '—';
+      $('devId').textContent = d.id || '—';
+      $('lanIps').textContent = (d.lan_ips || []).join(' / ') || '—';
+      $('tsIps').textContent = (d.tailscale_ips || []).join(' / ') || '—';
+      $('port').textContent = d.port || 18770;
+    }).catch(function () {});
+    api('/api/ping').then(function (p) {
+      $('agentState').textContent = '运行中';
+      $('agentState').className = 'v ok';
+      $('accState').textContent = p.accessibility ? '已开启' : '未开启';
+      $('accState').className = 'v ' + (p.accessibility ? 'ok' : 'bad');
+      $('scrState').textContent = p.screen ? '已授权' : '未授权';
+      $('scrState').className = 'v ' + (p.screen ? 'ok' : 'bad');
+      setAudState(p.audio_supported, !!p.audio);
+      if (p.name) $('devName').textContent = p.name;
+    }).catch(function () {
+      $('agentState').textContent = '未运行';
+      $('agentState').className = 'v bad';
+    });
+    var st = callBridge('remoteStatus');
+    if (st) {
+      try {
+        var o = JSON.parse(st);
+        if (o.token) {
+          ownToken = o.token;
+          $('tokenView').textContent = o.token === '1' ? '1（默认）' : o.token;
+        }
+        if (o.lan_ips && o.lan_ips.length) $('lanIps').textContent = o.lan_ips.join(' / ');
+        if (o.tailscale_ips && o.tailscale_ips.length) $('tsIps').textContent = o.tailscale_ips.join(' / ');
+        if (o.port) $('port').textContent = o.port;
+        if (typeof o.screen === 'boolean') {
+          $('scrState').textContent = o.screen ? '已授权' : '未授权';
+          $('scrState').className = 'v ' + (o.screen ? 'ok' : 'bad');
+        }
+        if (typeof o.accessibility === 'boolean') {
+          $('accState').textContent = o.accessibility ? '已开启' : '未开启';
+          $('accState').className = 'v ' + (o.accessibility ? 'ok' : 'bad');
+        }
+        if (typeof o.audio === 'boolean') setAudState(o.audio_supported, o.audio);
+      } catch (e) { /* ignore */ }
+    }
+    loadOwnControllers();
+  }
+  $('btnAcc').addEventListener('click', function () { callBridge('openAccessibilitySettings'); });
+  $('btnScreen').addEventListener('click', function () {
+    callBridge('requestScreenShare');
+    setTimeout(loadDeviceStatus, 1800);
+    setTimeout(loadDeviceStatus, 4000);
+  });
+  $('btnAudioPerm').addEventListener('click', function () {
+    callBridge('requestAudioPermission');
+    setTimeout(loadDeviceStatus, 1200);
+    setTimeout(loadDeviceStatus, 3000);
+  });
+
+  // 刷新按钮：主动触发一次内网扫描（不依赖 Tailscale），最多轮询约 5 秒等待扫描结果合并进设备列表
+  $('btnRefreshDev').addEventListener('click', function () {
+    var b = this;
+    b.disabled = true;
+    refreshNow()
+      .then(function () {
+        return new Promise(function (resolve) {
+          var t0 = Date.now();
+          var tick = function () {
+            loadOverview(true).then(function () {
+              if (Date.now() - t0 > 5200) { resolve(); return; }
+              setTimeout(tick, 800);
+            }).catch(function () { resolve(); });
+          };
+          setTimeout(tick, 500);
+        });
+      })
+      .then(function () { b.disabled = false; toast('已刷新在线设备'); })
+      .catch(function () { b.disabled = false; });
+  });
+
+  // ---------------- 自动进入电脑玩家页（与参考项目 Android 壳一致） ----------------
+  // 手机打开应用即直接进入参考项目的电脑玩家页（游戏 / 远程控制 / 设置三标签）；只有没有可用电脑、
+  // 或从电脑玩家页点「‹ 设备」（/hub?picker=1）时才显示本设备选择页。
+  var pickerMode = false;
+  try { pickerMode = new URLSearchParams(location.search).get('picker') === '1'; } catch (e) { pickerMode = false; }
+  var autoTried = false;
+  function autoEnterPc() {
+    if (pickerMode || autoTried) return Promise.resolve(false);
+    autoTried = true;
+    document.body.classList.add('auto-entering');
+    var splash = $('autoSplash');
+    if (splash) splash.hidden = false;
+    var done = function () {
+      document.body.classList.remove('auto-entering');
+      if (splash) splash.hidden = true;
+      return false;
+    };
+    var waitPcs = new Promise(function (resolve) {
+      var t0 = Date.now();
+      var tick = function () {
+        var pcs = onlinePcDevices();
+        if (pcs.length) { resolve(pcs); return; }
+        if (Date.now() - t0 > 4500) { resolve([]); return; }
+        setTimeout(tick, 250);
+      };
+      tick();
+    });
+    return waitPcs.then(function (pcs) {
+      if (!pcs.length) return done();
+      var want = lastPcId();
+      var pick = null;
+      for (var i = 0; i < pcs.length; i++) if (pcs[i].id === want) pick = pcs[i];
+      if (!pick) pick = pcs[0];
+      return pcPageUrl(pick, '').then(function (url) {
+        window.location.replace(url);
+        return true;
+      }).catch(function () {
+        return done();
+      });
+    });
+  }
+
+  // ---------------- init ----------------
+  renderConnModeUI();
+  loadOverview(true);
+  loadPublicServer(false);
+  refreshNow();
+  setTimeout(function () { refreshNow(); }, 900);
+  setTimeout(loadOverview, 1400);
+  if (!pickerMode) autoEnterPc();
+  setInterval(function () { if (!document.hidden) loadOverview(false); }, 3000);
+  setInterval(function () { if (!document.hidden && activeTab === 'devices') refreshNow(); }, 6000);
+  setInterval(function () { if (!document.hidden && activeTab === 'settings') { loadDeviceStatus(); loadPublicServer(false); } }, 2500);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>远程控制 · 本机被控端</title>
+<style>
+  :root { --bg:#070b16; --panel:#101830; --line:rgba(140,165,255,.18); --text:#eef2ff; --muted:#8e9cbc; --accent:#6d8bff; --green:#3fe0a0; --red:#ff6474; --amber:#ffc861; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif; font-size:15px; padding:16px 14px 40px; }
+  h1 { font-size:19px; margin:6px 0 4px; }
+  .sub { color:var(--muted); font-size:12px; margin-bottom:14px; }
+  .card { background:linear-gradient(145deg,rgba(20,30,58,.85),rgba(10,16,33,.92)); border:1px solid var(--line); border-radius:18px; padding:16px; margin-bottom:14px; }
+  .card h2 { font-size:15px; margin:0 0 10px; }
+  .row { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 0; border-bottom:1px dashed rgba(140,165,255,.12); font-size:13px; }
+  .row:last-child { border-bottom:0; }
+  .row .k { color:var(--muted); }
+  .row .v { font-weight:650; text-align:right; word-break:break-all; }
+  .ok { color:var(--green); }
+  .bad { color:var(--red); }
+  .warn { color:var(--amber); }
+  button { font-family:inherit; border:0; cursor:pointer; border-radius:12px; padding:11px 14px; font-size:13.5px; font-weight:700; color:#fff; background:rgba(255,255,255,.08); border:1px solid var(--line); }
+  button.primary { background:linear-gradient(135deg,#6d8bff,#a06bff); border:0; width:100%; padding:13px; font-size:14.5px; }
+  button.sm { padding:8px 11px; font-size:12.5px; }
+  .btn-row { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  .btn-row button { flex:1; min-width:120px; }
+  input { width:100%; height:44px; border-radius:12px; border:1px solid var(--line); background:rgba(8,13,28,.85); color:var(--text); padding:0 12px; font-size:14px; outline:none; margin-bottom:10px; }
+  input:focus { border-color:rgba(140,165,255,.75); }
+  .hint { color:var(--muted); font-size:12px; line-height:1.7; margin-top:8px; }
+  .badge { display:inline-block; padding:2px 9px; border-radius:999px; font-size:11px; background:rgba(109,139,255,.18); border:1px solid rgba(109,139,255,.4); color:#bcd0ff; }
+  .toast { position:fixed; left:50%; bottom:26px; transform:translateX(-50%); background:rgba(20,30,58,.96); border:1px solid var(--line); padding:9px 16px; border-radius:999px; font-size:13px; opacity:0; transition:opacity .2s; pointer-events:none; }
+  .toast.show { opacity:1; }
+</style>
+</head>
+<body>
+  <h1>远程控制 · 本机被控端</h1>
+  <div class="sub">本机已内置远程服务端：其它设备可通过内网 IP / Tailscale IP / 数据线 ADB 控制本机</div>
+
+  <div class="card">
+    <h2>本机信息 <span class="badge" id="kind">手机端</span></h2>
+    <div class="row"><span class="k">设备名称</span><span class="v" id="devName">—</span></div>
+    <div class="row"><span class="k">设备 ID</span><span class="v" id="devId">—</span></div>
+    <div class="row"><span class="k">内网 IP</span><span class="v" id="lanIps">—</span></div>
+    <div class="row"><span class="k">Tailscale IP</span><span class="v" id="tsIps">—</span></div>
+    <div class="row"><span class="k">被控端口</span><span class="v" id="port">18770</span></div>
+    <div class="row"><span class="k">连接令牌</span><span class="v" id="token">1（默认）</span></div>
+  </div>
+
+  <div class="card">
+    <h2>被控权限</h2>
+    <div class="row"><span class="k">远程服务</span><span class="v" id="agentState">检测中…</span></div>
+    <div class="row"><span class="k">无障碍（点击 / 滑动 / 按键）</span><span class="v" id="accState">检测中…</span></div>
+    <div class="row"><span class="k">屏幕共享（远程画面）</span><span class="v" id="scrState">检测中…</span></div>
+    <div class="row"><span class="k">录音权限（声音传到控制端）</span><span class="v" id="audState">检测中…</span></div>
+    <div class="btn-row">
+      <button id="btnAcc" type="button">开启无障碍</button>
+      <button id="btnScreen" type="button">开启屏幕共享</button>
+    </div>
+    <div class="btn-row">
+      <button id="btnAudioPerm" type="button">申请录制音频权限</button>
+    </div>
+    <div class="hint">电脑用数据线 ADB 控制本机时无需开启无障碍与屏幕共享，直接在电脑端选择「数据线 ADB」即可。</div>
+  </div>
+
+  <div class="card">
+    <h2>控制端管理 <span class="badge" id="ctrlBadge">0 个在线</span></h2>
+    <div class="hint" style="margin:0 0 10px">本机支持同时被多个控制端控制（例如电脑 + iPad）。多个控制端同时操作时，手势会排队依次执行、画面共用同一份采集，互不冲突。</div>
+    <div id="ctrlList"><div class="hint">暂无控制端连接。</div></div>
+    <div id="kickedList"></div>
+    <div class="btn-row" style="align-items:center">
+      <input id="ctrlToken" type="text" placeholder="连接令牌（默认 1）" value="1" style="margin:0;height:38px;flex:1;min-width:110px" autocomplete="off">
+      <button class="sm" id="btnCtrlRefresh" type="button" style="min-width:78px;flex:0 0 auto">刷新</button>
+      <button class="sm" id="btnCtrlAllowAll" type="button" style="min-width:112px;flex:0 0 auto">解除全部断开</button>
+    </div>
+    <div class="hint" id="ctrlHint"></div>
+  </div>
+
+  <div class="card">
+    <h2>连接到其它设备</h2>
+    <div class="hint" style="margin:0 0 8px">输入对方页面地址（电脑端默认 <b>http://IP:18768/</b>；手机控制页 <b>http://IP:18770/controller?token=1</b>）。连接电脑后可在电脑页面「远程控制 → 新增连接」里选择所有在线设备。</div>
+    <input id="remoteUrl" type="text" placeholder="例如 192.168.1.8:18768 或 100.x.y.z:18768" autocomplete="off" spellcheck="false">
+    <button class="primary" id="btnGo" type="button">连接</button>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  function $(id) { return document.getElementById(id); }
+  function toast(msg) {
+    var t = $('toast'); t.textContent = msg; t.classList.add('show');
+    setTimeout(function () { t.classList.remove('show'); }, 1800);
+  }
+  var deviceLan = [];
+  var lastCtrlSig = '';
+  var ctrlTokenEl = $('ctrlToken');
+  try { ctrlTokenEl.value = localStorage.getItem('ff_console_token') || '1'; } catch (e) { }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function ctrlToken() {
+    var t = (ctrlTokenEl.value || '').trim() || '1';
+    try { localStorage.setItem('ff_console_token', t); } catch (e) { }
+    return t;
+  }
+  function fmtDur(ms) {
+    var s = Math.max(0, Math.floor(ms / 1000));
+    if (s < 60) return s + ' 秒';
+    var m = Math.floor(s / 60);
+    if (m < 60) return m + ' 分钟';
+    return Math.floor(m / 60) + ' 小时 ' + (m % 60) + ' 分';
+  }
+  function renderControllers(d) {
+    var list = d.controllers || [];
+    var kicked = d.kicked || [];
+    var sig = JSON.stringify(list.map(function (c) { return [c.id, c.label, c.last_seen > 0, c.ip]; }))
+      + '|' + kicked.map(function (c) { return c.id; }).join(',');
+    $('ctrlBadge').textContent = list.length + ' 个在线';
+    $('ctrlBadge').style.color = list.length ? '' : '';
+    var urlHint = '';
+    if (deviceLan.length) urlHint = '控制地址：http://' + esc(deviceLan[0]) + ':18770/controller?token=' + esc(ctrlToken());
+    $('ctrlHint').innerHTML = urlHint;
+    if (sig === lastCtrlSig) return;
+    lastCtrlSig = sig;
+    var box = $('ctrlList');
+    if (!list.length) {
+      box.innerHTML = '<div class="hint">暂无控制端连接。其它设备打开 /controller?token=… 即可连接，可同时连接多个。</div>';
+    } else {
+      box.innerHTML = list.map(function (c) {
+        var modeText = c.mode === 'adb' ? 'ADB' : '无障碍';
+        return '<div class="row"><span class="k">' + esc(c.label || '控制端') + ' · ' + esc(c.ip || '') + ' · ' + modeText + '</span>'
+          + '<span class="v">已连接 ' + fmtDur(Date.now() - (c.since || Date.now()))
+          + ' <button class="sm" type="button" data-kick="' + esc(c.id) + '">断开</button></span></div>';
+      }).join('');
+    }
+    var kbox = $('kickedList');
+    if (kicked.length) {
+      kbox.innerHTML = '<div class="hint" style="color:var(--amber)">已断开：'
+        + kicked.map(function (c) { return esc(c.label || c.id); }).join('、')
+        + '（同一页面无法再操作；重新打开控制页可再次连接）</div>';
+    } else {
+      kbox.innerHTML = '';
+    }
+  }
+  function loadControllers() {
+    var tk = ctrlToken();
+    fetch('/api/controllers?token=' + encodeURIComponent(tk) + '&t=' + Date.now())
+      .then(function (r) { return r.json().then(function (d) { return { status: r.status, data: d }; }); })
+      .then(function (res) {
+        if (res.status === 200 && res.data && res.data.ok) {
+          renderControllers(res.data);
+          return;
+        }
+        var msg = (res.data && res.data.error) || '读取控制端失败';
+        $('ctrlBadge').textContent = res.status === 403 ? '令牌错误' : '读取失败';
+        $('ctrlHint').textContent = msg + '（连接令牌在手机端设置中查看，默认 1）';
+        lastCtrlSig = '';
+      })
+      .catch(function () {
+        $('ctrlBadge').textContent = '读取失败';
+      });
+  }
+  function kickController(id) {
+    var tk = ctrlToken();
+    fetch('/api/controllers/kick?token=' + encodeURIComponent(tk), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: id })
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      if (d && d.ok) { toast(id === '*' ? '已解除全部断开' : '已断开该控制端'); lastCtrlSig = ''; loadControllers(); }
+      else toast((d && d.error) || '操作失败');
+    }).catch(function () { toast('操作失败'); });
+  }
+  $('ctrlList').addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('[data-kick]') : null;
+    if (!b) return;
+    kickController(b.getAttribute('data-kick'));
+  });
+  $('btnCtrlRefresh').addEventListener('click', function () { lastCtrlSig = ''; loadControllers(); });
+  $('btnCtrlAllowAll').addEventListener('click', function () { kickController('*'); });
+  function callBridge(name, arg) {
+    try {
+      var b = window.FireflyNative;
+      if (b && typeof b[name] === 'function') return arg === undefined ? b[name]() : b[name](arg);
+    } catch (e) { /* ignore */ }
+    return null;
+  }
+  function loadStatus() {
+    fetch('/api/ping?t=' + Date.now()).then(function (r) { return r.json(); }).then(function (d) {
+      $('devName').textContent = d.name || '手机端';
+      $('accState').textContent = d.accessibility ? '已开启' : '未开启';
+      $('accState').className = 'v ' + (d.accessibility ? 'ok' : 'bad');
+      $('scrState').textContent = d.screen ? '已授权' : '未授权';
+      $('scrState').className = 'v ' + (d.screen ? 'ok' : 'bad');
+      $('audState').textContent = d.audio_supported === false ? '系统不支持' : (d.audio ? '已授权' : '未授权');
+      $('audState').className = 'v ' + (d.audio ? 'ok' : 'bad');
+    }).catch(function () {});
+    fetch('/api/device?t=' + Date.now()).then(function (r) { return r.json(); }).then(function (d) {
+      $('devName').textContent = d.name || $('devName').textContent;
+      $('devId').textContent = d.id || '—';
+      $('lanIps').textContent = (d.lan_ips || []).join(' / ') || '—';
+      $('tsIps').textContent = (d.tailscale_ips || []).join(' / ') || '—';
+      $('port').textContent = d.port || 18770;
+      deviceLan = d.lan_ips || [];
+    }).catch(function () {});
+    loadControllers();
+    var st = callBridge('remoteStatus');
+    if (st) {
+      try {
+        var o = JSON.parse(st);
+        $('agentState').textContent = o.agent_running ? '运行中' : '未运行';
+        $('agentState').className = 'v ' + (o.agent_running ? 'ok' : 'bad');
+        if (o.lan_ips) $('lanIps').textContent = o.lan_ips.join(' / ') || '—';
+        if (o.tailscale_ips) $('tsIps').textContent = o.tailscale_ips.join(' / ') || '—';
+      } catch (e) { /* ignore */ }
+    }
+  }
+  $('btnAcc').addEventListener('click', function () { callBridge('openAccessibilitySettings'); });
+  $('btnScreen').addEventListener('click', function () { callBridge('requestScreenShare'); });
+  $('btnAudioPerm').addEventListener('click', function () { callBridge('requestAudioPermission'); setTimeout(loadStatus, 1200); setTimeout(loadStatus, 3000); });
+  $('btnGo').addEventListener('click', function () {
+    var raw = $('remoteUrl').value.trim();
+    if (!raw) { toast('请输入地址'); return; }
+    if (!/^https?:\/\//i.test(raw)) raw = 'http://' + raw;
+    if (!$('remoteUrl').value.trim().match(/:\d+/)) raw = raw.replace(/\/?$/, ':18768/');
+    else if (!/\/$/.test(raw)) raw += '/';
+    location.href = raw;
+  });
+  loadStatus();
+  setInterval(loadStatus, 2500);
+})();
+</script>
+</body>
+</html>

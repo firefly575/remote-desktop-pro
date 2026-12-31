@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>无法连接服务器 · 选择连接方式 · 远程控制</title>
+  <style>
+    :root {
+      --bg: #070b16;
+      --card: #0e1526;
+      --line: #1e2a44;
+      --txt: #e6ecff;
+      --sub: #8b96b8;
+      --acc: #5b8cff;
+      --acc2: #7c5bff;
+      --ok: #38d39f;
+      --bad: #ff6b6b;
+      --warn: #f5b94a;
+    }
+    * { box-sizing: border-box; }
+    html, body { min-height: 100%; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+      background:
+        radial-gradient(1200px 600px at 20% -10%, rgba(91,140,255,.18), transparent 60%),
+        radial-gradient(900px 500px at 90% 110%, rgba(124,91,255,.16), transparent 60%),
+        var(--bg);
+      color: var(--txt);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .card {
+      width: 100%;
+      max-width: 620px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 30px 32px 26px;
+      box-shadow: 0 20px 60px rgba(0,0,0,.5);
+    }
+    .logo { display: flex; align-items: center; gap: 14px; margin-bottom: 6px; }
+    .logo .mark {
+      width: 46px; height: 46px; border-radius: 12px;
+      background: linear-gradient(135deg, var(--acc), var(--acc2));
+      display: flex; align-items: center; justify-content: center;
+      font-size: 24px; box-shadow: 0 8px 24px rgba(91,140,255,.4);
+    }
+    .logo h1 { font-size: 20px; margin: 0; font-weight: 700; }
+    .logo p { margin: 2px 0 0; font-size: 12px; color: var(--sub); letter-spacing: .5px; }
+    .hint {
+      margin: 16px 0 4px; padding: 12px 16px; border-radius: 10px;
+      background: rgba(255,107,107,.08); border: 1px solid rgba(255,107,107,.25);
+      color: var(--bad); font-size: 13px; line-height: 1.6; display: none;
+    }
+    .hint.show { display: block; }
+
+    /* 连接方式切换（自动 / 内网直连 / 公网连接） */
+    .modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 18px; }
+    .mode-btn {
+      appearance: none; cursor: pointer; text-align: left; font-family: inherit;
+      background: #0a101f; color: var(--txt); border: 1px solid var(--line);
+      border-radius: 13px; padding: 12px 13px; display: flex; flex-direction: column; gap: 3px;
+      transition: border-color .15s, background .15s, box-shadow .15s;
+    }
+    .mode-btn b { font-size: 14px; }
+    .mode-btn span { font-size: 11.5px; color: var(--sub); line-height: 1.45; }
+    .mode-btn:hover { border-color: #3a4d7d; }
+    .mode-btn.active {
+      border-color: var(--acc);
+      background: linear-gradient(180deg, rgba(91,140,255,.16), rgba(91,140,255,.05));
+      box-shadow: 0 0 0 2px rgba(91,140,255,.22);
+    }
+    .panel { display: none; margin-top: 18px; }
+    .panel.active { display: block; }
+    .tip { font-size: 12.5px; color: var(--sub); margin-top: 10px; line-height: 1.7; }
+    .tip b { color: var(--txt); font-weight: 600; }
+    label.field-label { display: block; font-size: 13px; color: var(--sub); margin: 4px 0 8px; }
+    input[type="text"] {
+      width: 100%; padding: 13px 14px; font-size: 15px; color: var(--txt);
+      background: #0a101f; border: 1px solid var(--line); border-radius: 10px;
+      outline: none; transition: border-color .15s;
+    }
+    input[type="text"]:focus { border-color: var(--acc); }
+    .row { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+    button.action {
+      flex: 1; padding: 12px; font-size: 14px; border-radius: 10px; border: none;
+      cursor: pointer; font-weight: 600; font-family: inherit;
+      transition: transform .1s, opacity .15s;
+    }
+    button.action:active { transform: translateY(1px); }
+    button.action:disabled { opacity: .55; cursor: default; }
+    .primary { background: linear-gradient(135deg, var(--acc), var(--acc2)); color: #fff; box-shadow: 0 8px 20px rgba(91,140,255,.3); }
+    .ghost { background: transparent; color: var(--sub); border: 1px solid var(--line); flex: 0 0 auto; padding: 12px 18px; }
+    .wake { background: linear-gradient(135deg, #1f9d6b, #2bbd83); color: #fff; box-shadow: 0 8px 20px rgba(31,157,107,.28); flex: 0 0 auto; padding: 12px 18px; }
+    .status { font-size: 13px; margin-top: 14px; min-height: 18px; line-height: 1.6; word-break: break-all; }
+    .status.ok { color: var(--ok); }
+    .status.bad { color: var(--bad); }
+    .status.warn { color: var(--warn); }
+    .footer-row { display: flex; align-items: center; gap: 10px; margin-top: 20px; padding-top: 16px; border-top: 1px solid rgba(255,255,255,.06); flex-wrap: wrap; }
+
+    /* 内网服务器列表 */
+    .scan-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+    .scan-head .scan-title { font-size: 13px; color: var(--sub); }
+    .scan-head button.mini {
+      appearance: none; cursor: pointer; font-family: inherit; font-size: 12.5px;
+      background: transparent; color: var(--acc); border: 1px solid rgba(91,140,255,.45);
+      border-radius: 8px; padding: 6px 12px;
+    }
+    .scan-head button.mini:disabled { opacity: .5; cursor: default; }
+    .server-list { display: flex; flex-direction: column; gap: 8px; max-height: 230px; overflow: auto; }
+    .server-empty { font-size: 12.5px; color: var(--sub); padding: 14px 4px; line-height: 1.7; }
+    .server-item {
+      display: flex; align-items: center; gap: 10px; padding: 11px 12px; cursor: pointer;
+      border: 1px solid var(--line); border-radius: 11px; background: #0a101f;
+      transition: border-color .15s, background .15s;
+    }
+    .server-item:hover { border-color: #3a4d7d; }
+    .server-item.active { border-color: var(--acc); background: rgba(91,140,255,.1); }
+    .server-item input[type="radio"] { accent-color: var(--acc); flex: 0 0 auto; }
+    .server-item .sv-main { flex: 1; min-width: 0; }
+    .server-item .sv-name { font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .server-item .sv-url { font-size: 12px; color: var(--sub); margin-top: 2px; word-break: break-all; }
+    .badge { font-size: 10.5px; padding: 1px 6px; border-radius: 6px; background: rgba(56,211,159,.14); color: var(--ok); font-weight: 500; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="logo">
+      <div class="mark">萤</div>
+      <div>
+        <h1>远程控制</h1>
+        <p>FIREFLY CLOUD PLAY · 无法连接服务器 · 选择连接方式</p>
+      </div>
+    </div>
+
+    <div class="hint" id="hint"></div>
+
+    <div class="modes" role="tablist" aria-label="连接方式">
+      <button class="mode-btn active" type="button" data-mode="auto" role="tab">
+        <b>1. 自动</b>
+        <span>使用本机内置服务端（默认，无需设置）</span>
+      </button>
+      <button class="mode-btn" type="button" data-mode="lan" role="tab">
+        <b>2. 内网直连</b>
+        <span>自动搜索同一内网下的服务器并显示</span>
+      </button>
+      <button class="mode-btn" type="button" data-mode="public" role="tab">
+        <b>3. 公网连接</b>
+        <span>手动填写服务器的公网地址</span>
+      </button>
+    </div>
+
+    <!-- 1. 自动 -->
+    <div class="panel active" id="panel-auto">
+      <div class="tip">
+        本软件已内置服务端，默认连接本机 <b>http://127.0.0.1:18768/</b>：本机可被其它设备控制，也可在本机页面里发起远程控制其它设备。<br>
+        进入软件后，同一内网下的服务器会在「远程控制 / 远程游戏」列表里自动出现，无需再手动填地址。
+      </div>
+      <div class="row">
+        <button class="action primary" id="btnAuto">使用内置服务端并连接</button>
+      </div>
+    </div>
+
+    <!-- 2. 内网直连 -->
+    <div class="panel" id="panel-lan">
+      <div class="scan-head">
+        <span class="scan-title" id="lanTitle">正在搜索同一内网下的服务器…</span>
+        <button class="mini" id="btnRescan" type="button">重新搜索</button>
+      </div>
+      <div class="server-list" id="serverList">
+        <div class="server-empty">正在扫描本机所在网段（端口 18768 / 8765），请稍候…</div>
+      </div>
+      <div class="tip">仅使用同一局域网（Wi-Fi / 路由器）内的内网地址连接，<b>完全不会经过 Tailscale</b>。找不到服务器时请确认：① 服务器端已启动服务端；② 本机与服务器连在同一个路由器 / Wi-Fi；③ 服务器电脑的防火墙已放行 18768 端口。</div>
+      <div class="row">
+        <button class="action primary" id="btnLanConnect" disabled>连接所选服务器</button>
+      </div>
+    </div>
+
+    <!-- 3. 公网连接 -->
+    <div class="panel" id="panel-public">
+      <label class="field-label" for="publicUrl">服务器的公网地址</label>
+      <input type="text" id="publicUrl" placeholder="http://你的公网IP:18768 或 https://你的域名" spellcheck="false" autocomplete="off">
+      <div class="tip">
+        填写服务端电脑的<b>公网地址</b>：例如 <b>http://1.2.3.4:18768</b>（公网 IP + 端口映射）或 <b>https://your.domain.com</b>（域名反向代理）。<br>
+        该地址可在服务端电脑桌面的「<b>服务端控制台</b>」或管理台「公网地址与连接设备」中查看和修改；使用公网 IP 时需要在路由器 / 防火墙把 18768 端口映射到服务器电脑。<b>无需 Tailscale</b>。
+      </div>
+      <div class="row">
+        <button class="action ghost" id="btnTestPublic" type="button">测试连接</button>
+        <button class="action primary" id="btnPublicConnect">保存并使用公网地址连接</button>
+      </div>
+    </div>
+
+    <div class="status" id="status"></div>
+
+    <div class="footer-row">
+      <button class="action wake" id="btnWake" type="button">开启主机</button>
+      <span class="tip" id="wolTip" style="margin:0;flex:1;min-width:200px;"></span>
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const statusEl = $('status');
+    let defaultUrl = 'http://127.0.0.1:18768/';
+    let currentMode = 'auto';
+    let wakeTimer = null;
+    let lanServers = [];
+    let selectedServerUrl = '';
+    let scanning = false;
+
+    function setStatus(cls, text) {
+      statusEl.className = 'status ' + (cls || '');
+      statusEl.textContent = text || '';
+    }
+
+    function switchTab(mode) {
+      currentMode = mode;
+      document.querySelectorAll('.mode-btn').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
+      document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === 'panel-' + mode));
+      setStatus('', '');
+      if (mode === 'lan' && !lanServers.length && !scanning) scanLan();
+    }
+
+    document.querySelectorAll('.mode-btn').forEach((b) => {
+      b.addEventListener('click', () => switchTab(b.dataset.mode));
+    });
+
+    // ---------------------------------------------------------------- 内网直连：自动搜索同内网服务器
+    function esc(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function renderServers() {
+      const box = $('serverList');
+      const btn = $('btnLanConnect');
+      if (!lanServers.length) {
+        box.innerHTML = '<div class="server-empty">未在同一内网发现服务器。<br>请确认服务器端已启动「服务端」，并且本机与服务器连接在同一个路由器 / Wi-Fi 下；也可以点击右上角「重新搜索」。</div>';
+        btn.disabled = true;
+        return;
+      }
+      if (!selectedServerUrl || !lanServers.some((s) => s.url === selectedServerUrl)) selectedServerUrl = lanServers[0].url;
+      box.innerHTML = '';
+      for (const s of lanServers) {
+        const item = document.createElement('label');
+        item.className = 'server-item' + (s.url === selectedServerUrl ? ' active' : '');
+        item.innerHTML = '<input type="radio" name="lanServer" ' + (s.url === selectedServerUrl ? 'checked' : '') + '>' +
+          '<div class="sv-main"><div class="sv-name">' + esc(s.name || '远程控制服务端') +
+          (s.publicUrl ? ' <span class="badge">已配置公网地址</span>' : '') +
+          '</div><div class="sv-url">' + esc(s.url.replace(/^http:\/\//, '')) + '</div></div>';
+        item.querySelector('input').addEventListener('change', () => {
+          selectedServerUrl = s.url;
+          box.querySelectorAll('.server-item').forEach((el) => el.classList.remove('active'));
+          item.classList.add('active');
+          btn.disabled = false;
+        });
+        box.appendChild(item);
+      }
+      btn.disabled = !selectedServerUrl;
+    }
+
+    async function scanLan() {
+      if (scanning) return;
+      scanning = true;
+      const btn = $('btnRescan');
+      btn.disabled = true;
+      $('lanTitle').textContent = '正在搜索同一内网下的服务器…';
+      $('serverList').innerHTML = '<div class="server-empty">正在扫描本机所在网段（端口 18768 / 8765），请稍候…</div>';
+      $('btnLanConnect').disabled = true;
+      try {
+        const r = await window.cloudplay.scanLan();
+        if (r && r.ok) {
+          lanServers = Array.isArray(r.servers) ? r.servers : [];
+          const n = lanServers.length;
+          $('lanTitle').textContent = n
+            ? ('同一内网下发现 ' + n + ' 台服务器（已扫描 ' + (r.scanned || 0) + ' 个地址）')
+            : ('未在同一内网发现服务器（已扫描 ' + (r.scanned || 0) + ' 个地址）');
+          renderServers();
+        } else {
+          lanServers = [];
+          $('lanTitle').textContent = '搜索失败：' + ((r && r.error) || '未知错误');
+          renderServers();
+        }
+      } catch (err) {
+        lanServers = [];
+        $('lanTitle').textContent = '搜索失败：' + (err && err.message || err);
+        renderServers();
+      } finally {
+        scanning = false;
+        btn.disabled = false;
+      }
+    }
+    $('btnRescan').addEventListener('click', scanLan);
+    $('btnLanConnect').addEventListener('click', async () => {
+      if (!selectedServerUrl) return;
+      setStatus('', '正在连接 ' + selectedServerUrl + ' …');
+      const r = await window.cloudplay.saveConnection({ mode: 'lan', url: selectedServerUrl });
+      if (r && r.ok) setStatus('ok', '已保存（内网直连），正在连接 ' + r.url + ' …');
+      else setStatus('bad', (r && r.error) || '保存失败');
+    });
+
+    // ---------------------------------------------------------------- 公网连接
+    $('btnTestPublic').addEventListener('click', async () => {
+      const raw = $('publicUrl').value.trim();
+      if (!raw) { setStatus('bad', '请填写服务器的公网地址'); return; }
+      const btn = $('btnTestPublic');
+      btn.disabled = true;
+      setStatus('', '正在测试 ' + raw + ' …');
+      try {
+        const r = await window.cloudplay.testServer({ mode: 'public', url: raw });
+        if (r && r.ok) setStatus('ok', '连接成功：' + (r.name || '远程控制服务端') + '（' + r.url + '）');
+        else setStatus('bad', (r && r.error) || '连接失败');
+      } catch (err) {
+        setStatus('bad', '连接失败：' + (err && err.message || err));
+      } finally { btn.disabled = false; }
+    });
+
+    $('btnPublicConnect').addEventListener('click', async () => {
+      const raw = $('publicUrl').value.trim();
+      if (!raw) { setStatus('bad', '请填写服务器的公网地址'); return; }
+      const r = await window.cloudplay.saveConnection({ mode: 'public', publicUrl: raw });
+      if (r && r.ok) setStatus('ok', '已保存（公网连接），正在连接 ' + r.url + ' …');
+      else setStatus('bad', (r && r.error) || '保存失败');
+    });
+    $('publicUrl').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') $('btnPublicConnect').click();
+    });
+
+    // ---------------------------------------------------------------- 自动（本机内置服务端）
+    $('btnAuto').addEventListener('click', async () => {
+      const r = await window.cloudplay.saveConnection({ mode: 'auto', url: defaultUrl });
+      if (r && r.ok) setStatus('ok', '已保存（自动），正在使用本机内置服务端 ' + r.url + ' 连接…');
+      else setStatus('bad', (r && r.error) || '保存失败');
+    });
+
+    // ---------------------------------------------------------------- 开启主机
+    $('btnWake').addEventListener('click', async () => {
+      const btn = $('btnWake');
+      btn.disabled = true;
+      const old = btn.textContent;
+      btn.textContent = '正在发送…';
+      setStatus('', '');
+      try {
+        const r = await window.cloudplay.wakeHost();
+        if (r && r.ok) {
+          const targets = Array.isArray(r.targets) && r.targets.length ? r.targets.join('、') : '局域网广播';
+          const via = r.mode === 'relay'
+            ? `已通过设备「${r.relay || '局域网中继'}」转发唤醒包`
+            : '已从本机发送唤醒包';
+          setStatus('ok', `${via}（${targets}，共 ${r.packets || 1} 个），等待主机开机后自动重连…`);
+          clearTimeout(wakeTimer);
+          wakeTimer = setTimeout(() => {
+            try { window.cloudplay.reconnect(); } catch (err) { /* ignore */ }
+          }, 25000);
+        } else {
+          setStatus('bad', '开启主机失败：' + ((r && r.error) || '未知错误'));
+        }
+      } catch (err) {
+        setStatus('bad', '开启主机失败：' + (err && err.message || err));
+      } finally {
+        btn.disabled = false;
+        btn.textContent = old;
+      }
+    });
+
+    // ---------------------------------------------------------------- 初始化
+    (async () => {
+      try {
+        const cfg = await window.cloudplay.getConfig();
+        defaultUrl = cfg.defaultUrl || defaultUrl;
+        if (cfg.publicUrl) $('publicUrl').value = cfg.publicUrl;
+        const mode = cfg.connMode === 'lan' || cfg.connMode === 'public' ? cfg.connMode : 'auto';
+        switchTab(mode);
+        const params = new URLSearchParams(location.search);
+        const hint = params.get('hint');
+        if (hint) {
+          $('hint').textContent = hint;
+          $('hint').classList.add('show');
+        }
+        const wol = cfg.wol || {};
+        $('wolTip').textContent = wol.mac
+          ? ('已缓存主机网卡 ' + wol.mac + '：主机已关机时可点「开启主机」（需已在 BIOS / 网卡开启 Wake-on-LAN）。')
+          : '主机已关机时可点「开启主机」，需先成功连接过一次主机并在「设置 → 远程开机」保存配置。';
+      } catch (err) { /* ignore */ }
+    })();
+  </script>
+</body>
+</html>

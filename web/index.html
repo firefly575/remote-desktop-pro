@@ -1,0 +1,702 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#070b16">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>FIREFLY · 玩家轻端</title>
+  <script>
+    // embed=1：被统一远程游戏浮层以 iframe 嵌入（电脑端 / 电脑玩电脑）；from=hub：手机端 Hub 顶层直接打开电脑玩家页。
+    // 两种方式都完整保留参考项目的「远程运行电脑游戏 / 远程控制 / 设置」页面，只隐藏本分支新增的多端互联区块（见 style.css 的 html.embed-mode 规则）
+    try {
+      var q = new URLSearchParams(location.search);
+      if (q.get('embed') === '1' || q.get('from') === 'hub') document.documentElement.classList.add('embed-mode');
+    } catch (e) {}
+  </script>
+  <link rel="manifest" href="/static/manifest.webmanifest">
+  <link rel="icon" href="/static/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="/static/icon-180.png">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <!-- ================= 首页：游戏白名单 ================= -->
+  <div id="home" class="view">
+    <div class="bg-aurora" aria-hidden="true"></div>
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-text">
+          <h1>FIREFLY</h1>
+          <p>CLOUD PLAY</p>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <div class="host-pill" id="hostPill"><span class="dot"></span><span id="hostPillText">正在连接主机…</span></div>
+      </div>
+    </header>
+
+    <main class="home-main">
+      <nav class="home-tabs" id="homeTabs" role="tablist" aria-label="功能切换">
+        <button class="home-tab active" id="tabBtnGames" role="tab" aria-selected="true" aria-controls="tabGames" data-tab="games">游戏</button>
+        <button class="home-tab" id="tabBtnDesktop" role="tab" aria-selected="false" aria-controls="tabDesktop" data-tab="desktop">远程控制</button>
+        <button class="home-tab" id="tabBtnSettings" role="tab" aria-selected="false" aria-controls="tabSettings" data-tab="settings">设置</button>
+      </nav>
+
+      <section class="tab-panel" id="tabGames" role="tabpanel" aria-labelledby="tabBtnGames">
+        <div class="hero">
+          <div class="hero-copy">
+            <h2>远程运行<span class="grad">电脑游戏</span></h2>
+          </div>
+          <div class="active-banner" id="activeBanner" hidden>
+            <div class="active-info">
+              <span class="live-dot"></span>
+              <div>
+                <div class="active-label">主机正在运行</div>
+                <div class="active-name" id="activeName"></div>
+              </div>
+            </div>
+            <div class="active-actions">
+              <button class="btn primary sm" id="btnResume">进入游戏</button>
+              <button class="btn ghost sm" id="btnStopActive">结束</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="target-bar" id="launchTargetBar">
+          <span class="target-label">启动位置</span>
+          <div class="target-opts" id="launchTargetOpts" role="radiogroup" aria-label="游戏启动位置">
+            <button class="target-opt active" data-target="physical" type="button">物理桌面</button>
+            <button class="target-opt" data-target="virtual" type="button">虚拟桌面</button>
+          </div>
+          <span class="target-hint" id="launchTargetHint">游戏在物理显示器上启动</span>
+        </div>
+
+        <div class="section-title">
+          <span id="localDeviceLabel">本机 · 电脑端 · 白名单</span>
+          <span class="hint" id="gameCount"></span>
+        </div>
+        <div class="game-grid" id="gameGrid"></div>
+        <div class="empty-state" id="emptyState" hidden>
+          <div class="empty-icon">游</div>
+          <h3>白名单里还没有游戏</h3>
+          <p>在下方「添加电脑游戏路径」填写程序路径，或在服务端控制台里添加本地游戏。</p>
+        </div>
+
+        <div class="set-card mesh-add-card" id="meshAddGameCard">
+          <div class="set-card-head">
+            <div>
+              <h3>添加电脑游戏路径</h3>
+              <p class="set-card-sub">电脑端游戏需按路径添加（保留已有白名单）；添加后本机与已连接的其它端都能看到并远程启动。</p>
+            </div>
+          </div>
+          <div class="mesh-add-grid">
+            <label class="wol-field"><span>游戏名称</span><input id="meshAddName" type="text" placeholder="例如：原神" autocomplete="off"></label>
+            <label class="wol-field mesh-add-exe"><span>程序路径（绝对路径）</span><input id="meshAddExe" type="text" placeholder="例如：D://Games//xx//game.exe" autocomplete="off" spellcheck="false"></label>
+            <label class="wol-field"><span>启动参数（可选）</span><input id="meshAddArgs" type="text" placeholder="可留空" autocomplete="off"></label>
+            <label class="wol-field mesh-add-token"><span>令牌</span><input id="meshAddToken" type="text" value="1" inputmode="numeric" autocomplete="off"></label>
+          </div>
+          <div class="set-actions">
+            <button class="btn primary sm" id="meshAddBtn" type="button">添加路径</button>
+          </div>
+          <div class="set-inline-note" id="meshAddMsg"></div>
+        </div>
+
+        <div class="mesh-block" id="meshRemoteBlock">
+          <div class="section-title">
+            <span>在线设备与远程游戏</span>
+            <span class="hint" id="meshRemoteHint">正在发现设备…</span>
+          </div>
+          <div id="meshDeviceGroups" class="mesh-groups"></div>
+          <div class="mesh-empty" id="meshEmpty" hidden>暂未发现在线设备：请确保对方已打开本软件，且在同一内网 / Tailscale 在线 / 数据线已连接。</div>
+        </div>
+
+      </section>
+
+      <section class="tab-panel" id="tabDesktop" role="tabpanel" aria-labelledby="tabBtnDesktop" hidden>
+        <div class="set-card mesh-connect-card" id="remoteConnectCard">
+          <div class="set-card-head">
+            <div>
+              <h3>新增连接</h3>
+              <p class="set-card-sub">选择在线设备的内网 IP / Tailscale IP（标注设备类型与名称）或数据线 ADB 设备，输入令牌（默认 1）即可远程连接。</p>
+            </div>
+            <button class="btn ghost sm" id="remoteConnectRefresh" type="button">刷新设备</button>
+          </div>
+          <div class="mesh-connect-grid">
+            <label class="wol-field">
+              <span>连接目标</span>
+              <select id="remoteConnectSelect"></select>
+            </label>
+            <label class="wol-field">
+              <span>手动地址（可选，选「手动输入」时生效）</span>
+              <input id="remoteConnectManual" type="text" placeholder="例如 192.168.1.8:18768 或 100.x.y.z:18768" autocomplete="off" spellcheck="false">
+            </label>
+            <label class="wol-field mesh-add-token">
+              <span>令牌（默认 1）</span>
+              <input id="remoteConnectToken" type="text" value="1" inputmode="numeric" autocomplete="off">
+            </label>
+          </div>
+          <div class="mesh-mode-row" id="remoteConnectModeRow">
+            <span class="target-label">手机被控方式</span>
+            <div class="target-opts" id="remoteConnectModes" role="radiogroup" aria-label="手机被控方式">
+              <button class="target-opt active" data-mode="accessibility" type="button">无障碍（内网 / Tailscale）</button>
+              <button class="target-opt" data-mode="adb" type="button">ADB（数据线）</button>
+            </div>
+          </div>
+          <div class="set-actions">
+            <button class="btn primary" id="remoteConnectBtn" type="button">连接</button>
+          </div>
+          <div class="set-inline-note" id="remoteConnectMsg">正在发现设备…</div>
+        </div>
+
+      </section>
+
+      <section class="tab-panel" id="tabSettings" role="tabpanel" aria-labelledby="tabBtnSettings" hidden>
+        <div class="set-head">
+          <div>
+            <span class="desktop-kicker">SETTINGS</span>
+            <h2>设置</h2>
+          </div>
+          <span class="set-head-hint">连接方式、传输画质、声音转发、命令指示符与远程开机</span>
+        </div>
+
+        <div class="set-panel">
+          <div class="set-card">
+            <div class="set-card-head">
+              <div>
+                <h3>连接方式</h3>
+                <p class="set-card-sub">选择玩家端连接主机的线路；切换后会按新线路重新连接。同一 Wi-Fi 下推荐「内网直连」，外网可用「Tailscale」或「公网连接」（需在服务端控制台填写公网地址）。</p>
+              </div>
+              <span class="set-pill" id="homeConnModeHint">自动选择线路</span>
+            </div>
+            <div class="keymode-grid" id="homeConnModeOpts" role="radiogroup" aria-label="连接方式">
+              <button class="keymode-card" data-cmode="auto" type="button">
+                <span class="keymode-name">自动</span>
+                <span class="keymode-desc">同一内网时优先直连，否则走 Tailscale</span>
+              </button>
+              <button class="keymode-card" data-cmode="lan" type="button">
+                <span class="keymode-name">内网直连</span>
+                <span class="keymode-desc">完全走同一 Wi-Fi 下的内网直连，不经过 Tailscale</span>
+              </button>
+              <button class="keymode-card" data-cmode="ts" type="button">
+                <span class="keymode-name">Tailscale</span>
+                <span class="keymode-desc">始终通过 Tailscale 组网连接</span>
+              </button>
+              <button class="keymode-card" data-cmode="public" type="button">
+                <span class="keymode-name">公网连接</span>
+                <span class="keymode-desc">通过服务端控制台配置的公网地址连接（无需 Tailscale）</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="set-card" id="publicServerCard">
+            <div class="set-card-head">
+              <div>
+                <h3>公网查找服务</h3>
+                <p class="set-card-sub">填入同一台公网服务端地址（例如 http://服务器公网IP:19000?key=访问密钥），保存一次后会写入本地用户配置文件，之后无需重复填写。填入同一地址的所有电脑和手机无需 Tailscale，也不在同一内网也能互相发现并远程控制。</p>
+              </div>
+              <span class="set-pill" id="publicServerPill">未配置</span>
+            </div>
+            <label class="wol-field">
+              <span>公网服务地址</span>
+              <input id="publicServerInput" type="text" placeholder="例如 http://1.2.3.4:19000?key=xxxxxxxx" autocomplete="off" spellcheck="false" maxlength="240">
+            </label>
+            <div class="set-actions">
+              <button class="btn ghost sm" id="publicServerRefresh" type="button">重新读取</button>
+              <button class="btn primary sm" id="publicServerSave" type="button">保存并连接</button>
+            </div>
+            <div class="set-inline-note" id="publicServerHint">尚未配置公网服务：配置后可在「远程控制」里自动发现同一公网服务下的设备。</div>
+          </div>
+
+          <div class="set-card">
+            <div class="set-card-head">
+              <div>
+                <h3>传输画质与帧率</h3>
+                <p class="set-card-sub">调整主机的画面分辨率、帧率与码率上限；保存后编码器实时重配，正在串流的画面会自动重连。</p>
+              </div>
+            </div>
+            <div class="setting-group">
+              <div class="setting-label"><span>画质</span><span class="setting-hint">分辨率 + 推荐码率</span></div>
+              <div class="opt-grid" id="qualityOpts"></div>
+            </div>
+            <div class="setting-group">
+              <div class="setting-label"><span>帧率</span><span class="setting-hint">画面每秒帧数</span></div>
+              <div class="opt-grid fps-grid" id="fpsOpts"></div>
+            </div>
+            <div class="setting-group">
+              <div class="setting-label"><span>码率上限</span><b id="streamBrLabel">6000 kbps</b></div>
+              <input type="range" id="streamBr" class="stream-range" min="1000" max="15000" step="500" value="6000" aria-label="码率上限">
+            </div>
+            <div class="stream-note" id="streamNote">当前：—</div>
+            <div class="set-actions">
+              <button class="btn ghost sm" id="streamRefresh" type="button">重新读取主机设置</button>
+              <button class="btn primary sm" id="streamApply" type="button">保存设置</button>
+            </div>
+          </div>
+
+          <div class="set-card">
+            <div class="set-card-head">
+              <div>
+                <h3>声音转发</h3>
+                <p class="set-card-sub">远程游戏时只把游戏声音转发给手机，主机不播放游戏声音、其它软件照常出声；远程控制时转发主机全部声音，主机照常出声。修改后立即生效。</p>
+              </div>
+              <span class="set-pill" id="audioModePill">读取中…</span>
+            </div>
+            <div class="audio-opts">
+              <label class="audio-opt">
+                <input type="checkbox" id="audioForwardGame" class="audio-check" autocomplete="off">
+                <span class="audio-opt-text">是否转发游戏声音（只对远程游戏生效）</span>
+                <span class="audio-switch" aria-hidden="true"><i></i></span>
+              </label>
+              <label class="audio-opt">
+                <input type="checkbox" id="audioForwardDesktop" class="audio-check" autocomplete="off">
+                <span class="audio-opt-text">是否转发远程控制声音（只对远程控制生效）</span>
+                <span class="audio-switch" aria-hidden="true"><i></i></span>
+              </label>
+            </div>
+            <div class="set-actions">
+              <button class="btn ghost sm" id="audioRefresh" type="button">重新读取主机设置</button>
+            </div>
+            <div class="set-inline-note" id="audioHint">正在读取主机声音转发设置…</div>
+          </div>
+
+          <div class="set-card">
+            <div class="set-card-head">
+              <div>
+                <h3>虚拟桌面</h3>
+                <p class="set-card-sub">远程控制「虚拟桌面」期间，是否把物理桌面的图标（含快捷方式）移到虚拟屏显示。关闭：物理屏保持主屏，物理桌面图标和窗口完全不动，虚拟屏只显示壁纸和任务栏；开启：把虚拟屏临时切换为主屏，由 Windows 原生在虚拟屏绘制桌面图标和任务栏，退出或断开后自动恢复。修改后立即生效。</p>
+              </div>
+              <span class="set-pill" id="vdPill">读取中…</span>
+            </div>
+            <div class="audio-opts">
+              <label class="audio-opt">
+                <input type="checkbox" id="desktopIconsToVirtual" class="audio-check" autocomplete="off">
+                <span class="audio-opt-text">远程控制虚拟桌面期间，把物理桌面图标移到虚拟屏显示</span>
+                <span class="audio-switch" aria-hidden="true"><i></i></span>
+              </label>
+            </div>
+            <div class="set-actions">
+              <button class="btn ghost sm" id="desktopRefresh" type="button">重新读取主机设置</button>
+            </div>
+            <div class="set-inline-note" id="desktopHint">正在读取主机虚拟桌面设置…</div>
+          </div>
+
+          <div class="set-card">
+            <div class="set-card-head">
+              <div>
+                <h3>命令指示符</h3>
+              </div>
+            </div>
+            <div class="term-launch-grid">
+              <button class="term-launch" id="btnTermPowerShell" type="button">
+                <span class="term-launch-ico">PS</span>
+                <span class="term-launch-text"><b>PowerShell</b><small>支持对象管道与脚本命令</small></span>
+                <span class="term-launch-arrow" aria-hidden="true">›</span>
+              </button>
+              <button class="term-launch" id="btnTermCmd" type="button">
+                <span class="term-launch-ico">C:</span>
+                <span class="term-launch-text"><b>CMD 命令提示符</b><small>传统批处理与系统命令</small></span>
+                <span class="term-launch-arrow" aria-hidden="true">›</span>
+              </button>
+            </div>
+            <div class="set-inline-note" id="termHomeHint">正在检测主机终端状态…</div>
+          </div>
+
+          <div class="set-card">
+            <div class="set-card-head">
+              <div>
+                <h3>远程开机</h3>
+                <p class="set-card-sub">通过 Wake-on-LAN 向主机网卡发送 Magic Packet。需在主机主板 BIOS 开启网络唤醒，并使用有线网卡。</p>
+              </div>
+              <span class="set-pill" id="wolStatePill">检测中…</span>
+            </div>
+            <div class="wol-form">
+              <label class="wol-field">
+                <span>目标网卡 MAC 地址</span>
+                <input id="wolMac" type="text" placeholder="留空 = 自动探测主机主网卡" autocomplete="off" spellcheck="false" maxlength="40">
+              </label>
+              <div class="wol-row">
+                <label class="wol-field">
+                  <span>广播地址（可选）</span>
+                  <input id="wolBroadcast" type="text" inputmode="decimal" placeholder="留空 = 自动识别网段" autocomplete="off" spellcheck="false" maxlength="40">
+                </label>
+                <label class="wol-field wol-field-sm">
+                  <span>UDP 端口</span>
+                  <input id="wolPort" type="number" inputmode="numeric" min="1" max="65535" step="1" value="9" autocomplete="off">
+                </label>
+              </div>
+            </div>
+            <div class="set-actions">
+              <button class="btn ghost sm" id="wolSave" type="button">保存配置</button>
+              <button class="btn primary sm" id="wolWake" type="button">唤醒主机</button>
+            </div>
+            <div class="set-inline-note" id="wolHint">正在读取主机远程开机配置…</div>
+          </div>
+
+          <div class="set-card set-card-wide">
+            <div class="set-card-head">
+              <div>
+                <h3>桌面窗口</h3>
+                <p class="set-card-sub">查看主屏与虚拟屏当前打开的软件窗口；可把窗口移到另一块屏幕，或结束对应软件。</p>
+              </div>
+              <span class="set-pill" id="winStatePill">读取中…</span>
+            </div>
+            <div class="win-columns">
+              <section class="win-col">
+                <div class="win-col-head">
+                  <span class="win-col-dot"></span>
+                  <b>主屏</b>
+                  <span class="win-col-meta" id="winPhysicalMeta"></span>
+                </div>
+                <div class="win-list" id="winListPhysical"></div>
+              </section>
+              <section class="win-col win-col-virtual">
+                <div class="win-col-head">
+                  <span class="win-col-dot"></span>
+                  <b>虚拟屏</b>
+                  <span class="win-col-meta" id="winVirtualMeta"></span>
+                </div>
+                <div class="win-list" id="winListVirtual"></div>
+              </section>
+            </div>
+            <div class="set-actions">
+              <button class="btn ghost sm" id="winRefresh" type="button">刷新窗口列表</button>
+            </div>
+          </div>
+
+          <div class="set-card set-card-wide" id="consoleCard">
+            <div class="set-card-head">
+              <div>
+                <h3>服务端控制台</h3>
+                <p class="set-card-sub">原桌面「远程服务器」控制台已合并到此处（本版本机内置服务端 http://localhost:18768/admin.html，与本版独立，不与原版占用同一端口），管理白名单、画质、访问口令、令牌与运行日志；仅本机可访问。</p>
+              </div>
+              <button class="btn ghost sm" id="consoleOpenNew" type="button">新窗口打开</button>
+            </div>
+            <iframe id="consoleFrame" class="console-frame" title="服务端控制台" data-src="/admin.html?embed=1"></iframe>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <span>FIREFLY · CLOUD PLAY</span>
+      <span class="dot-sep">·</span>
+      <span>仅 Tailscale 私网内设备可访问</span>
+    </footer>
+  </div>
+
+  <!-- ================= 串流页 ================= -->
+  <div id="player" class="view player-view" hidden>
+    <canvas id="remoteVideo" class="remote-video"></canvas>
+    <div id="touchLayer" class="touch-layer" tabindex="0"></div>
+    <div id="virtualCursor" class="virtual-cursor" hidden></div>
+
+    <!-- UAC 授权弹窗提示：主机弹出 UAC 时显示，手机端可直接点击画面中的「是」 -->
+    <div id="uacBanner" class="uac-banner" hidden>
+      <span class="uac-dot"></span>
+      <span id="uacBannerText">主机正在等待管理员授权（UAC），请点击画面中的「是」</span>
+    </div>
+
+    <div class="hud hud-left">
+      <button class="hud-btn back" id="btnBack" title="返回列表（游戏保持运行）">‹ 返回</button>
+    </div>
+    <div class="hud hud-right">
+      <button class="hud-btn" id="btnSound" title="手机播放主机声音（开/关）">声音 开</button>
+      <button class="hud-btn danger" id="btnEndGame" title="结束主机上的游戏">✕ 结束</button>
+      <button class="hud-btn" id="btnSettings" title="打开设置">设置</button>
+    </div>
+
+    <!-- 手机端专用：右侧呼出的虚拟键盘（电脑端不显示） -->
+    <button class="vk-toggle" id="btnVkToggle" title="呼出键盘" hidden>
+      <span class="vk-toggle-txt">键盘</span>
+    </button>
+    <aside class="virtual-keypad" id="virtualKeypad" aria-hidden="true">
+      <div class="vk-head">
+        <div class="vk-tabs" id="vkTabs" role="tablist">
+          <button class="vk-tab active" data-page="basic" role="tab">字母</button>
+          <button class="vk-tab" data-page="control" role="tab">电脑键</button>
+        </div>
+        <button class="vk-close" id="btnVkClose" title="收起键盘">✕</button>
+      </div>
+      <div class="vk-body" id="vkBody"></div>
+      <div class="vk-foot">Shift / Ctrl / Alt 点一次保持，再点取消 · 其余按键点一次发送</div>
+    </aside>
+
+    <!-- 游戏模式：屏幕摇杆（WASD）+ 常用游戏按键，右侧呼出键盘仍保留 -->
+    <div class="gamepad" id="gamepad" hidden>
+      <div class="gp-stick" id="gpStick" aria-label="移动摇杆 WASD">
+        <div class="gp-ring"></div>
+        <span class="gp-dir gp-w" data-dir="KeyW">W</span>
+        <span class="gp-dir gp-a" data-dir="KeyA">A</span>
+        <span class="gp-dir gp-s" data-dir="KeyS">S</span>
+        <span class="gp-dir gp-d" data-dir="KeyD">D</span>
+        <div class="gp-knob" id="gpKnob"></div>
+      </div>
+      <button class="gp-btn gp-alt" data-gp="AltLeft" type="button">alt</button>
+      <button class="gp-btn gp-space" data-gp="Space" type="button">空格</button>
+      <button class="gp-btn gp-mouse" data-gp="mouse" type="button">鼠标左键</button>
+      <button class="gp-btn gp-shift" data-gp="ShiftLeft" type="button">shift</button>
+      <button class="gp-btn gp-q" data-gp="KeyQ" type="button">Q</button>
+      <button class="gp-btn gp-e" data-gp="KeyE" type="button">E</button>
+      <!-- 右上角：数字键 1-4 + 鼠标滚轮上/下（位于「结束/设置」下方偏左，整体靠右） -->
+      <div class="gp-extra">
+        <div class="gp-num-row">
+          <button class="gp-btn gp-num" data-gp="Digit1" type="button">1</button>
+          <button class="gp-btn gp-num" data-gp="Digit2" type="button">2</button>
+          <button class="gp-btn gp-num" data-gp="Digit3" type="button">3</button>
+          <button class="gp-btn gp-num" data-gp="Digit4" type="button">4</button>
+        </div>
+        <div class="gp-wheel-col">
+          <button class="gp-btn gp-wheel" data-gp="wheelUp" type="button">滚轮上</button>
+          <button class="gp-btn gp-wheel" data-gp="wheelDown" type="button">滚轮下</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 放大后的浮动缩放/移动盘：缩放率大于 100% 时自动显示（点按单步，长按持续） -->
+    <div class="zoom-pad" id="zoomPad" hidden>
+      <button class="zoom-pad-btn zp-minus" id="zpZoomOut" type="button" aria-label="缩小" title="缩小（长按持续）">−</button>
+      <button class="zoom-pad-btn" data-pan="up" type="button" aria-label="向上移动画面" title="向上看（长按持续）">▲</button>
+      <button class="zoom-pad-btn zp-plus" id="zpZoomIn" type="button" aria-label="放大" title="放大（长按持续）">＋</button>
+      <button class="zoom-pad-btn" data-pan="left" type="button" aria-label="向左移动画面" title="向左看（长按持续）">◀</button>
+      <button class="zoom-pad-btn zp-center" id="zpCenter" type="button" aria-label="画面居中" title="点按：画面居中；长按：恢复 100%">100%</button>
+      <button class="zoom-pad-btn" data-pan="right" type="button" aria-label="向右移动画面" title="向右看（长按持续）">▶</button>
+      <button class="zoom-pad-btn" data-pan="down" type="button" aria-label="向下移动画面" title="向下看（长按持续）">▼</button>
+    </div>
+
+    <div class="lock-hint" id="lockHint" hidden>鼠标已锁定：移动鼠标转动视角，按 Esc 退出锁定</div>
+
+    <div class="overlay" id="overlay">
+      <div class="overlay-card">
+        <div class="spinner" id="overlaySpinner"></div>
+        <h3 id="overlayTitle">正在连接主机…</h3>
+        <p id="overlaySub">通过 Tailscale 建立低延迟串流</p>
+        <div class="overlay-actions">
+          <button class="btn primary" id="btnRetry" hidden>重新连接</button>
+          <button class="btn primary" id="btnSecure" hidden>使用 HTTPS 打开</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal" id="settingsModal" hidden>
+      <div class="modal-card settings-card">
+        <div class="modal-head">
+          <h3>设置</h3>
+          <button class="icon-btn" id="btnSettingsClose" title="关闭">✕</button>
+        </div>
+
+        <div class="settings-status">
+          <div class="hud-title"><span class="live-dot"></span><span id="hudGameName">游戏</span></div>
+          <div class="hud-stats" id="hudStats">正在建立串流…</div>
+        </div>
+
+        <div class="setting-group">
+          <div class="setting-label"><span>连接方式</span><span class="setting-hint" id="connModeHint">自动选择线路</span></div>
+          <div class="keymode-grid" id="connModeOpts">
+            <button class="keymode-card active" data-cmode="auto" type="button">
+              <span class="keymode-name">自动</span>
+              <span class="keymode-desc">同一内网时优先直连，否则走 Tailscale</span>
+            </button>
+            <button class="keymode-card" data-cmode="lan" type="button">
+              <span class="keymode-name">内网直连</span>
+              <span class="keymode-desc">完全走同一 Wi-Fi 下的内网直连，不经过 Tailscale</span>
+            </button>
+            <button class="keymode-card" data-cmode="ts" type="button">
+              <span class="keymode-name">Tailscale</span>
+              <span class="keymode-desc">始终通过 Tailscale 组网连接</span>
+            </button>
+            <button class="keymode-card" data-cmode="public" type="button">
+              <span class="keymode-name">公网连接</span>
+              <span class="keymode-desc">通过服务端控制台配置的公网地址连接（无需 Tailscale）</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="setting-group">
+          <div class="setting-label"><span>画面缩放</span><span class="setting-hint" id="zoomHint">100% · 放大后可用方向键移动画面</span></div>
+          <div class="zoom-row">
+            <button class="zoom-step-btn" id="btnZoomOut" type="button" aria-label="缩小" title="缩小（长按持续）">−</button>
+            <div class="zoom-input-wrap">
+              <input id="zoomInput" type="number" inputmode="numeric" pattern="[0-9]*" min="50" max="400" step="10" value="100" aria-label="缩放率（百分比）" autocomplete="off" spellcheck="false">
+              <span class="zoom-unit">%</span>
+            </div>
+            <button class="zoom-step-btn" id="btnZoomIn" type="button" aria-label="放大" title="放大（长按持续）">＋</button>
+          </div>
+          <div class="pan-pad" id="panPad" role="group" aria-label="移动画面">
+            <button class="pan-btn pan-up" data-pan="up" type="button" aria-label="向上移动画面" title="向上看（长按持续）">▲</button>
+            <button class="pan-btn pan-left" data-pan="left" type="button" aria-label="向左移动画面" title="向左看（长按持续）">◀</button>
+            <button class="pan-btn pan-center" id="btnPanCenter" type="button" aria-label="画面居中" title="画面居中">居中</button>
+            <button class="pan-btn pan-right" data-pan="right" type="button" aria-label="向右移动画面" title="向右看（长按持续）">▶</button>
+            <button class="pan-btn pan-down" data-pan="down" type="button" aria-label="向下移动画面" title="向下看（长按持续）">▼</button>
+          </div>
+          <div class="zoom-tip">缩放率可直接输入（50% ~ 400%）；点按 ＋ / − 每次 10%，长按持续放大或缩小；放大后点按方向键移动画面，长按持续移动</div>
+        </div>
+
+        <div class="setting-group">
+          <div class="setting-label"><span>快捷操作</span><span class="setting-hint">远程控制常用功能</span></div>
+          <div class="settings-actions">
+            <button class="hud-btn" id="btnLockMouse" title="锁定鼠标（适合 3D 转动视角）">锁鼠标</button>
+            <button class="hud-btn" id="btnRightMode" title="下一次点击发送鼠标右键">右键</button>
+            <button class="hud-btn" id="btnKeyboard" title="发送文本到主机（中文、密码）">文本</button>
+            <button class="hud-btn" id="btnFullscreen" title="全屏">全屏</button>
+            <button class="hud-btn" id="btnSound2" title="手机播放主机声音（开/关）">声音 开</button>
+            <button class="hud-btn" id="btnAudioCompat" title="手机听不到声音时可开启兼容播放（MSE）；默认关闭">兼容声 关</button>
+          </div>
+        </div>
+
+        <div class="setting-group">
+          <div class="setting-label"><span>按键模式</span><span class="setting-hint">选择远程键盘布局</span></div>
+          <div class="keymode-grid" id="keyModeOpts">
+            <button class="keymode-card active" data-mode="normal" type="button">
+              
+              <span class="keymode-name">常规模式</span>
+              <span class="keymode-desc">屏幕右侧可弹出的虚拟键盘</span>
+            </button>
+            <button class="keymode-card" data-mode="game" type="button">
+              
+              <span class="keymode-name">游戏模式</span>
+              <span class="keymode-desc">屏幕摇杆 + 按键；滑动屏幕转视角，轻点=鼠标左键</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="setting-group">
+          <div class="setting-label"><span>文件传输</span><span class="setting-hint">手机与电脑互传文件</span></div>
+          <div class="settings-actions">
+            <button class="hud-btn" id="btnFileDownload" title="浏览电脑目录并下载文件到手机">下载电脑文件</button>
+            <button class="hud-btn" id="btnFileUpload" title="选择手机文件上传到电脑">上传手机文件</button>
+          </div>
+          <div class="file-upload-status" id="uploadStatus" hidden></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal" id="textModal" hidden>
+      <div class="modal-card">
+        <h3>向主机发送文本</h3>
+        <p class="modal-sub">中文、账号、密码都可以。文本会粘贴到主机当前焦点窗口——先轻点一下游戏里的输入框。</p>
+        <textarea id="textInput" rows="3" placeholder="输入要粘贴到电脑的文字…"></textarea>
+        <div class="modal-actions">
+          <button class="btn ghost" id="textCancel">取消</button>
+          <button class="btn primary" id="textSendEnter">粘贴并回车</button>
+          <button class="btn primary" id="textSend">粘贴</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" hidden></div>
+  </div>
+
+  <!-- ================= 访问口令弹窗 ================= -->
+  <div class="modal" id="keyModal" hidden>
+    <div class="modal-card small">
+      <h3>需要访问口令</h3>
+      <p class="modal-sub">主机端设置了访问口令，请输入后继续。</p>
+      <input id="keyInput" type="password" placeholder="访问口令" autocomplete="off">
+      <div class="modal-actions">
+        <button class="btn primary" id="keySubmit">进入</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 控制电脑 · 安全验证 ================= -->
+  <div class="modal" id="desktopAuthModal" hidden>
+    <div class="modal-card small">
+      <h3>控制电脑 · 安全验证</h3>
+      <p class="modal-sub">控制电脑可以直接操作主机桌面，输入主机设置的令牌即可连接。验证通过后凭证 10 分钟内有效。</p>
+      <label class="auth-field-label" for="desktopToken">令牌</label>
+      <input id="desktopToken" type="text" placeholder="令牌" autocomplete="off" spellcheck="false">
+      <label class="auth-field-label" id="desktopPasswordLabel" for="desktopPassword" hidden>密码</label>
+      <input id="desktopPassword" type="password" placeholder="密码" autocomplete="off" hidden>
+      <div class="auth-error" id="desktopAuthError" hidden></div>
+      <div class="modal-actions">
+        <button class="btn ghost" id="desktopAuthCancel">取消</button>
+        <button class="btn primary" id="desktopAuthSubmit">验证并连接</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 下载电脑文件（浏览主机目录） ================= -->
+  <div class="modal" id="fileModal" hidden>
+    <div class="modal-card file-card">
+      <div class="modal-head">
+        <h3>下载电脑文件</h3>
+        <button class="icon-btn" id="fileClose" title="关闭">✕</button>
+      </div>
+      <div class="file-pathbar">
+        <button class="hud-btn sm" id="fileUp" title="上一级">‹ 上一级</button>
+        <div class="file-path" id="filePath">此电脑</div>
+        <button class="hud-btn sm" id="fileRefresh" title="刷新目录">刷新</button>
+      </div>
+      <div class="file-list" id="fileList"></div>
+      <div class="file-foot">
+        <span class="file-selected" id="fileSelected">未选择文件</span>
+        <button class="btn primary sm" id="fileDownloadBtn" disabled>下载到手机</button>
+      </div>
+      <div class="file-tip">单击选中文件后点「下载到手机」，或双击（连续轻点两下）文件直接下载。文件会保存到手机默认下载目录（安卓为内部存储的 Download 文件夹）。</div>
+    </div>
+  </div>
+
+  <!-- ================= 命令指示符（独立终端页面） ================= -->
+  <div id="termView" class="term-view" hidden aria-label="命令指示符">
+    <header class="term-head">
+      <button class="term-icon-btn" id="termBack" type="button" title="返回设置" aria-label="返回设置">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <div class="term-title" id="termTitle">命令指示符</div>
+      <div class="term-head-actions">
+        <button class="term-shell-pill" id="termShellSwitch" type="button" title="切换 CMD / PowerShell">PowerShell</button>
+        <button class="term-icon-btn" id="termHideBar" type="button" title="收起工具栏" aria-label="收起工具栏">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>
+        </button>
+      </div>
+    </header>
+    <div class="term-status" id="termStatus" hidden>
+      <span id="termStatusText"></span>
+      <button class="term-status-btn" id="termReconnect" type="button" hidden>重连</button>
+    </div>
+    <div class="term-screen" id="termScreen">
+      <pre class="term-output" id="termOutput"></pre>
+      <div class="term-inputline" id="termInputLine">
+        <span class="term-prompt" id="termPrompt"></span><span class="term-input-text" id="termInputBefore"></span><span class="term-caret" id="termCaret" aria-hidden="true"></span><span class="term-input-text" id="termInputAfter"></span>
+      </div>
+    </div>
+    <input class="term-kbd" id="termKbd" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="send" inputmode="text" aria-label="终端命令输入">
+    <div class="term-sheet" id="termSheet" hidden>
+      <div class="term-sheet-head">
+        <b>历史命令</b>
+        <div class="term-sheet-actions">
+          <button class="term-sheet-btn" id="termHistoryClear" type="button">清空</button>
+          <button class="term-sheet-btn" id="termSheetClose" type="button">完成</button>
+        </div>
+      </div>
+      <div class="term-sheet-list" id="termHistoryList"></div>
+    </div>
+    <div class="term-toolbar" id="termToolbar" role="toolbar" aria-label="终端快捷键">
+      <button class="term-key" data-termkey="up" type="button" title="上一条命令" aria-label="上一条命令">↑</button>
+      <button class="term-key" data-termkey="down" type="button" title="下一条命令" aria-label="下一条命令">↓</button>
+      <button class="term-key" data-termkey="left" type="button" title="光标左移" aria-label="光标左移">←</button>
+      <button class="term-key" data-termkey="right" type="button" title="光标右移" aria-label="光标右移">→</button>
+      <button class="term-key term-key-wide" data-termkey="ctrlc" type="button" title="中断当前命令">Ctrl+C</button>
+      <button class="term-key" data-termkey="ctrl" type="button" title="Ctrl 组合键">Ctrl</button>
+      <span class="term-toolbar-sep" aria-hidden="true"></span>
+      <button class="term-tool" id="termHistoryBtn" type="button" title="历史命令" aria-label="历史命令">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H6l-3 2V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8z"/><path d="M8.5 10.5h7M8.5 14h4.5"/></svg>
+      </button>
+      <button class="term-tool" id="termKeyboardBtn" type="button" title="呼出键盘" aria-label="呼出键盘">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13" rx="2.5"/><path d="M6 9.5h.01M9.5 9.5h.01M13 9.5h.01M16.5 9.5h.01M7 12.8h.01M10.5 12.8h.01M14 12.8h.01M17 12.8h.01M8 15.6h8"/></svg>
+      </button>
+      <button class="term-tool" id="termCollapseBtn" type="button" title="收起工具栏" aria-label="收起工具栏">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- 手机文件选择（隐藏） -->
+  <input type="file" id="phoneFileInput" multiple hidden>
+
+  <div class="toast" id="toastHome" hidden></div>
+  <script src="/static/app.js"></script>
+  <script src="/static/mesh.js"></script>
+</body>
+</html>

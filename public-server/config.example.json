@@ -1,0 +1,9 @@
+{
+  "name": "FIREFLY 公网服务端",
+  "apiPort": 19000,
+  "tunnelPort": 19001,
+  "relayPortStart": 19100,
+  "relayPortEnd": 19999,
+  "accessKey": "",
+  "deviceTtlMs": 30000
+}

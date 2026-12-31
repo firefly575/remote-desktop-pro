@@ -1,0 +1,2107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>远程控制 · 手机被控端</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #07060a; color: #f3ede2; font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  .wrap { display: flex; flex-direction: column; height: 100%; }
+  .bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #0e0c12; border-bottom: 1px solid rgba(255,255,255,.08); flex-wrap: wrap; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #6b6255; }
+  .dot.on { background: #57d98a; box-shadow: 0 0 0 3px rgba(87,217,138,.16); }
+  .tag { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(255,176,32,.35); color: #ffd58c; }
+  .tag.peer { border-color: rgba(109,139,255,.45); color: #bcd0ff; background: rgba(109,139,255,.14); }
+  .tag.via { border-color: rgba(109,139,255,.45); color: #bcd0ff; background: rgba(109,139,255,.14); }
+  .spacer { flex: 1; }
+  .main { flex: 1; display: flex; min-height: 0; }
+  .stage { flex: 1; display: flex; align-items: center; justify-content: center; min-width: 0; background: #000; position: relative; overflow: hidden; }
+  .shot { position: absolute; left: 0; top: 0; max-width: none; max-height: none; width: auto; height: auto; display: block; touch-action: none; user-select: none; cursor: pointer; }
+  .placeholder { color: #9b9282; font-size: 13px; text-align: center; padding: 24px; line-height: 1.7; }
+  .side { width: 230px; flex: none; background: #0e0c12; border-left: 1px solid rgba(255,255,255,.08); padding: 12px; display: flex; flex-direction: column; gap: 10px; overflow: auto; }
+  .side h4 { margin: 0 0 2px; font-size: 12.5px; color: #a99f8e; font-weight: 600; }
+  .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  button { height: 36px; border-radius: 10px; border: 1px solid rgba(255,255,255,.12); background: #191622; color: #f3ede2; font-size: 13px; cursor: pointer; }
+  button:hover { border-color: rgba(255,176,32,.5); }
+  button:active { transform: translateY(1px); }
+  button.primary { background: linear-gradient(180deg,#ffc24a,#ff9d1f); border-color: #ffd27a; color: #241503; font-weight: 700; }
+  button.embed-back { display: none; padding: 0 12px; font-weight: 700; border-color: rgba(255,210,122,.5); background: #241a0b; color: #ffd58c; }
+  body.embedded button.embed-back { display: inline-block; }
+  button.fs-btn { height: 30px; padding: 0 11px; font-size: 12px; font-weight: 700; border-radius: 9px; border-color: rgba(109,139,255,.5); background: rgba(109,139,255,.16); color: #bcd0ff; white-space: nowrap; }
+  button.fs-btn:hover { border-color: rgba(160,180,255,.85); }
+  /* 全屏 / 沉浸模式：隐藏顶栏、横幅与侧栏，手机画面铺满整个屏幕 */
+  body.fs .bar, body.fs .banner, body.fs .side { display: none !important; }
+  body.fs .main { position: fixed; inset: 0; display: flex; }
+  body.fs .stage { width: 100vw; height: 100vh; flex: 1; }
+  #btnFsExit { display: none; position: fixed; top: calc(10px + env(safe-area-inset-top, 0px)); right: 12px; z-index: 50; height: 34px; padding: 0 13px; align-items: center; gap: 6px; border-radius: 10px; background: rgba(14,12,18,.74); border: 1px solid rgba(255,255,255,.28); color: #f3ede2; font-size: 12.5px; font-weight: 700; backdrop-filter: blur(6px); }
+  #btnFsExit:hover { border-color: rgba(255,210,122,.7); }
+  body.fs #btnFsExit { display: inline-flex; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .textrow { display: flex; gap: 6px; }
+  .textrow input { flex: 1; min-width: 0; height: 36px; border-radius: 10px; border: 1px solid rgba(255,255,255,.14); background: #120f18; color: #f3ede2; padding: 0 10px; font-size: 13px; }
+  /* 画面设置：帧率 / 画质 下拉选择 */
+  .optrow { display: flex; gap: 8px; }
+  .optrow label { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: #a99f8e; }
+  .optrow select { width: 100%; height: 32px; border-radius: 9px; border: 1px solid rgba(255,255,255,.14); background: #120f18; color: #f3ede2; font-size: 12.5px; padding: 0 6px; outline: none; }
+  .optrow select:focus { border-color: rgba(255,176,32,.6); }
+  /* 页面缩放：百分比 + − / +（可点按可长按）+ 重置 */
+  .zoomrow { display: flex; align-items: center; gap: 8px; }
+  .zoombtn { width: 42px; height: 36px; padding: 0; font-size: 19px; font-weight: 700; line-height: 1; border-radius: 10px; user-select: none; -webkit-user-select: none; touch-action: none; }
+  .zoomval { flex: 1; min-width: 52px; text-align: center; font-size: 15px; font-weight: 700; color: #ffd58c; font-variant-numeric: tabular-nums; letter-spacing: .3px; }
+  .zoomreset { height: 36px; padding: 0 10px; font-size: 12px; border-radius: 10px; white-space: nowrap; }
+  /* 固定键位：预设下拉框 + 启用/停用按钮 + 说明弹窗 */
+  .fk-head { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+  .fk-head h4 { margin: 0; flex: none; white-space: nowrap; }
+  .fk-select { flex: 1; min-width: 0; height: 30px; padding: 0 6px; border-radius: 8px; border: 1px solid rgba(255,255,255,.14); background: #120f18; color: #f3ede2; font-size: 12px; outline: none; cursor: pointer; }
+  .fk-select:focus { border-color: rgba(255,176,32,.6); }
+  .fk-help { flex: none; width: 24px; height: 24px; padding: 0; border-radius: 50%; font-size: 12.5px; font-weight: 700; line-height: 1; color: #ffd58c; border: 1px solid rgba(255,176,32,.55); background: rgba(255,176,32,.12); display: inline-flex; align-items: center; justify-content: center; }
+  .fk-help:hover { border-color: rgba(255,210,122,.9); background: rgba(255,176,32,.22); }
+  .fk-preset-row { margin-bottom: 8px; }
+  .fk-preset { width: 100%; height: 34px; padding: 0 8px; font-size: 12.5px; font-weight: 700; border-radius: 9px; border-color: rgba(87,217,138,.5); background: rgba(87,217,138,.14); color: #9af0bd; }
+  .fk-preset:hover { border-color: rgba(154,240,189,.85); }
+  .fk-preset.active { border-color: rgba(255,176,32,.7); background: rgba(255,176,32,.2); color: #ffd58c; }
+  .tag.preset { border-color: rgba(87,217,138,.5); color: #9af0bd; background: rgba(87,217,138,.14); }
+  .fk-help-mask { position: fixed; inset: 0; z-index: 85; display: none; align-items: center; justify-content: center; padding: 20px; background: rgba(7,6,10,.72); backdrop-filter: blur(3px); }
+  .fk-help-mask.show { display: flex; }
+  .fk-help-dialog { width: min(430px, 92vw); max-height: 80vh; overflow: auto; padding: 14px 16px 16px; border-radius: 14px; border: 1px solid rgba(255,255,255,.16); background: #14111a; color: #f3ede2; box-shadow: 0 12px 36px rgba(0,0,0,.5); font-size: 12.5px; line-height: 1.75; }
+  .fk-help-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+  .fk-help-head b { color: #ffd58c; font-size: 14px; }
+  .fk-help-close { width: 28px; height: 28px; padding: 0; border-radius: 8px; font-size: 16px; line-height: 1; }
+  .fk-help-body { color: #c9c0b0; white-space: pre-line; word-break: break-word; }
+  .banner { margin: 8px 12px 0; padding: 8px 10px; border-radius: 10px; background: rgba(255,176,32,.12); border: 1px solid rgba(255,176,32,.35); color: #ffd58c; font-size: 12.5px; line-height: 1.5; display: none; }
+  .banner.show { display: block; }
+  .banner.danger { background: rgba(255,100,116,.12); border-color: rgba(255,100,116,.45); color: #ffb3bb; }
+  .banner.info { background: rgba(109,139,255,.12); border-color: rgba(109,139,255,.4); color: #bcd0ff; }
+  .banner button { height: 28px; padding: 0 10px; margin-left: 8px; font-size: 12px; }
+  .hint { font-size: 11.5px; color: #8d8474; line-height: 1.55; }
+  .tag.in { border-color: rgba(87,217,138,.45); color: #9af0bd; }
+  .tag.in.bad { border-color: rgba(255,100,116,.6); color: #ffb3bb; }
+  /* 点击反馈：在手机画面上标出实际发送的位置（绿=已发送，红=发送失败） */
+  .ripple { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; border: 2px solid #57d98a; background: rgba(87,217,138,.25); pointer-events: none; animation: ffrip .6s ease-out forwards; }
+  .ripple.bad { border-color: #ff6474; background: rgba(255,100,116,.25); }
+  @keyframes ffrip { from { transform: scale(.4); opacity: 1; } to { transform: scale(1.9); opacity: 0; } }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: 82vw; padding: 8px 14px; border-radius: 10px; background: rgba(14,12,18,.94); border: 1px solid rgba(255,255,255,.18); color: #f3ede2; font-size: 12.5px; line-height: 1.5; z-index: 80; opacity: 0; transition: opacity .2s; pointer-events: none; text-align: center; }
+  .toast.show { opacity: 1; }
+  .toast.bad { border-color: rgba(255,100,116,.65); color: #ffb3bb; }
+  /* 文件发送：拖拽到页面时的提示遮罩 + 发送进度框 */
+  .drop-mask { position: fixed; inset: 0; z-index: 70; display: none; align-items: center; justify-content: center; background: rgba(7,6,10,.72); backdrop-filter: blur(3px); pointer-events: none; }
+  .drop-mask.show { display: flex; }
+  .drop-box { display: flex; flex-direction: column; gap: 6px; padding: 22px 32px; border-radius: 16px; border: 2px dashed rgba(255,176,32,.85); background: rgba(20,16,26,.94); color: #ffd58c; text-align: center; font-size: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+  .drop-box b { font-size: 18px; }
+  .drop-box span { font-size: 12px; color: #b9b0a0; }
+  .upload-box { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 75; width: min(440px, 86vw); padding: 10px 14px; border-radius: 12px; background: rgba(14,12,18,.96); border: 1px solid rgba(255,255,255,.18); box-shadow: 0 8px 24px rgba(0,0,0,.45); }
+  .upload-box[hidden] { display: none; }
+  .upload-box.bad { border-color: rgba(255,100,116,.65); }
+  .upload-title { margin-bottom: 6px; font-size: 12.5px; color: #f3ede2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .upload-bar { height: 6px; border-radius: 999px; background: rgba(255,255,255,.12); overflow: hidden; }
+  .upload-bar i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg,#ffc24a,#ff9d1f); transition: width .1s linear; }
+  .upload-box.bad .upload-bar i { background: #ff6474; }
+  .upload-sub { margin-top: 6px; font-size: 11.5px; color: #9b9282; line-height: 1.5; word-break: break-all; }
+  @media (max-width: 760px) {
+    .main { flex-direction: column; }
+    .side { width: 100%; border-left: 0; border-top: 1px solid rgba(255,255,255,.08); flex-direction: row; flex-wrap: wrap; }
+    .keys { grid-template-columns: repeat(4, 1fr); flex: 1 1 100%; }
+    .textrow { flex: 1 1 100%; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="bar">
+    <button id="btnEmbedBack" class="embed-back" type="button" onclick="embedBack()" title="返回上一页">‹ 返回</button>
+    <span class="dot" id="dot"></span>
+    <strong id="devName">手机端</strong>
+    <span class="tag" id="modeTag">无障碍模式</span>
+    <span class="tag preset" id="presetTag" style="display:none">预设</span>
+    <span class="tag via" id="viaTag" title="当前控制链路">—</span>
+    <span class="tag" id="statusTag" style="display:none"></span>
+    <span class="tag peer" id="peerTag">控制端 1</span>
+    <span class="tag in" id="inStatus" style="display:none"></span>
+    <span class="spacer"></span>
+    <button id="btnFull" class="fs-btn" type="button" onclick="toggleFull()" title="全屏显示手机画面（Esc 退出）">⛶ 全屏</button>
+    <span class="hint" id="frameInfo"></span>
+    <span class="hint" id="fps">画面加载中…</span>
+  </div>
+  <div class="banner" id="accBanner">未开启无障碍服务：远程点击/滑动需要「设置 → 无障碍 → 远程控制远程控制」授权。<button onclick="openAcc()">打开无障碍设置</button></div>
+  <div class="banner" id="scrBanner">屏幕画面未授权：请在手机通知栏点击「远程控制远程服务」→「开启屏幕共享」。</div>
+  <div class="banner info" id="peerBanner"></div>
+  <div class="banner danger" id="kickBanner"></div>
+  <div class="main">
+    <div class="stage" id="stage">
+      <div class="placeholder" id="ph">正在等待手机画面…</div>
+      <img id="shot" class="shot" alt="手机屏幕" draggable="false" style="display:none">
+    </div>
+    <div class="side">
+      <div>
+        <h4>发送文本</h4>
+        <div class="textrow">
+          <input id="txt" placeholder="输入后发送到手机当前输入框">
+          <button class="primary" onclick="sendText()">发送</button>
+        </div>
+      </div>
+      <div>
+        <h4>画面设置</h4>
+        <div class="optrow">
+          <label>帧率<select id="selFps" title="电脑端拉取手机画面的帧率（越高越流畅，也更耗流量）">
+            <option value="10">10 帧</option>
+            <option value="30">30 帧</option>
+            <option value="60" selected>60 帧</option>
+            <option value="90">90 帧</option>
+            <option value="120">120 帧</option>
+          </select></label>
+          <label>画质<select id="selQuality" title="手机画面分辨率与压缩质量（越高越清晰，也更耗流量）">
+            <option value="480,50">流畅 480p</option>
+            <option value="720,62" selected>标准 720p</option>
+            <option value="1080,75">高清 1080p</option>
+            <option value="1440,82">超清 1440p</option>
+            <option value="3000,85">原画（手机原分辨率）</option>
+          </select></label>
+        </div>
+      </div>
+      <div>
+        <h4>页面缩放</h4>
+        <div class="zoomrow">
+          <button type="button" id="btnZoomOut" class="zoombtn" title="缩小（可长按连续缩小）">−</button>
+          <span id="zoomPct" class="zoomval" title="当前画面缩放百分比">100%</span>
+          <button type="button" id="btnZoomIn" class="zoombtn" title="放大（可长按连续放大）">+</button>
+          <button type="button" id="btnZoomReset" class="zoomreset" title="恢复 100%">重置</button>
+        </div>
+      </div>
+      <div>
+        <h4>声音</h4>
+        <div class="optrow">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+            <input type="checkbox" id="chkAudio" checked> 在电脑播放手机声音
+          </label>
+        </div>
+        <div class="hint" id="audioHint" style="margin-top:6px">声音：未开启</div>
+      </div>
+      <div>
+        <div class="fk-head">
+          <h4>固定键位</h4>
+          <select id="fkSelect" class="fk-select" aria-label="选择固定键位预设">
+            <option value="video">播放视频</option>
+            <option value="genshin">原神</option>
+            <option value="zzz">绝区零</option>
+            <option value="yihuan">异环</option>
+          </select>
+          <button type="button" id="fkHelpBtn" class="fk-help" title="查看当前固定键位说明" aria-label="查看当前固定键位说明">?</button>
+        </div>
+        <div class="fk-preset-row" id="fkPresetRow">
+          <button type="button" id="btnPreset" class="fk-preset">▶ 启用播放视频预设</button>
+        </div>
+      </div>
+      <div>
+        <h4>快捷按键</h4>
+        <div class="keys">
+          <button onclick="key('BACK')">◀ 返回</button>
+          <button onclick="key('HOME')">● 主页</button>
+          <button onclick="key('APP_SWITCH')">■ 多任务</button>
+          <button onclick="key('NOTIFICATIONS')">通知栏</button>
+          <button onclick="key('LOCK')">锁屏</button>
+          <button onclick="refreshNow()">刷新画面</button>
+        </div>
+      </div>
+      </div>
+    </div>
+  </div>
+</div>
+<button id="btnFsExit" type="button" onclick="toggleFull(false)" title="退出全屏（Esc）">⤢ 退出全屏</button>
+<div id="fkHelpMask" class="fk-help-mask" aria-hidden="true">
+  <div class="fk-help-dialog" role="dialog" aria-modal="true" aria-labelledby="fkHelpTitle">
+    <div class="fk-help-head">
+      <b id="fkHelpTitle">固定键位说明</b>
+      <button type="button" id="fkHelpClose" class="fk-help-close" title="关闭" aria-label="关闭">×</button>
+    </div>
+    <div id="fkHelpBody" class="fk-help-body"></div>
+  </div>
+</div>
+<div id="toast" class="toast"></div>
+<div id="dropMask" class="drop-mask" aria-hidden="true">
+  <div class="drop-box"><b>松开即可发送到手机</b><span id="dropMaskText">文件将保存到手机「下载」目录</span></div>
+</div>
+<div id="uploadBox" class="upload-box" hidden>
+  <div class="upload-title" id="uploadTitle">正在发送文件…</div>
+  <div class="upload-bar"><i id="uploadBar"></i></div>
+  <div class="upload-sub" id="uploadSub"></div>
+</div>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var token = q.get('token') || '1';
+  var mode = q.get('mode') || 'accessibility';
+  var via = q.get('via') || '';
+  var embedMode = q.get('embed') === '1';
+  var inFrame = false;
+  try { inFrame = !!(window.parent && window.parent !== window); } catch (e) { inFrame = false; }
+  if (embedMode) document.body.classList.add('embedded');
+  if (inFrame) {
+    try { window.parent.postMessage({ type: 'firefly:embed-ready' }, '*'); } catch (e) { /* ignore */ }
+  }
+  // 在统一远程游戏页的浮层/iframe 中打开时：返回只关闭浮层，不再整页跳转到其他设备的控制页
+  window.embedBack = function () {
+    if (inFrame) {
+      try { window.parent.postMessage({ type: 'firefly:embed-close' }, '*'); return; } catch (e) { /* ignore */ }
+    }
+    if (history.length > 1) { try { history.back(); return; } catch (e) { /* ignore */ } }
+    location.href = '/hub';
+  };
+
+  // 全屏按键：电脑端（浏览器标签页或统一浮层 iframe 内）操控手机时，把手机画面铺满整个屏幕
+  var fsActive = false;
+  function isNativeFs() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  function applyFsUi(on) {
+    document.body.classList.toggle('fs', !!on);
+    var b = document.getElementById('btnFull');
+    if (b) b.textContent = on ? '⤢ 退出全屏' : '⛶ 全屏';
+    // 全屏切换后 stage 尺寸变化，重新铺满手机画面
+    setTimeout(layoutShot, 0);
+    setTimeout(layoutShot, 120);
+  }
+  window.toggleFull = function (force) {
+    var want = (typeof force === 'boolean') ? force : !fsActive;
+    if (want === fsActive) return;
+    fsActive = want;
+    applyFsUi(want);
+    if (want) {
+      var req = document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen;
+      if (req) {
+        try {
+          var p = req.call(document.documentElement);
+          // 浏览器不允许（如未授权的 iframe）时保留沉浸布局，仍可铺满当前区域
+          if (p && p.catch) p.catch(function () { /* ignore */ });
+        } catch (e) { /* ignore */ }
+      }
+    } else {
+      if (isNativeFs()) {
+        var ex = document.exitFullscreen || document.webkitExitFullscreen;
+        if (ex) {
+          try {
+            var p2 = ex.call(document);
+            if (p2 && p2.catch) p2.catch(function () { /* ignore */ });
+          } catch (e) { /* ignore */ }
+        }
+      }
+    }
+  };
+  function onFsChange() {
+    // 用户按 Esc / 浏览器自带按钮退出原生全屏时，同步恢复界面
+    if (!isNativeFs() && fsActive) { fsActive = false; applyFsUi(false); }
+  }
+  document.addEventListener('fullscreenchange', onFsChange);
+  document.addEventListener('webkitfullscreenchange', onFsChange);
+  var shot = document.getElementById('shot');
+  var ph = document.getElementById('ph');
+  var dot = document.getElementById('dot');
+  var accBanner = document.getElementById('accBanner');
+  var scrBanner = document.getElementById('scrBanner');
+  var peerBanner = document.getElementById('peerBanner');
+  var kickBanner = document.getElementById('kickBanner');
+  var peerTag = document.getElementById('peerTag');
+  var fpsEl = document.getElementById('fps');
+  var inStatus = document.getElementById('inStatus');
+  var toastEl = document.getElementById('toast');
+  var toastTimer = null;
+  var hasShot = false;
+  var frameW = 0, frameH = 0; // 上一帧的真实像素尺寸（每帧重设 shot.src 时 naturalWidth 会短暂为 0，必须用缓存值兜底）
+  // 鼠标左键/触摸按下状态：按住不动超过 PRESS_HOLD_DELAY 就向手机发 hold（长按），
+  // 之后鼠标移动发 holdmove（拖动）、松开发 release；快速点击仍走原来的 tap，拖动走 swipe。
+  var pointerPress = null;
+  var pressSeq = 0;
+  var PRESS_HOLD_DELAY = 120;     // ms：按住超过这个时长即开始向手机发「按住」手势
+  var PRESS_TAP_MAX = 12;         // 画面像素：按下到松开位移小于它算点击，否则算滑动
+  var stopped = false;
+
+  function natW() { return shot.naturalWidth || frameW; }
+  function natH() { return shot.naturalHeight || frameH; }
+
+  function showToast(msg, bad) {
+    if (!toastEl) return;
+    toastEl.textContent = msg || '';
+    toastEl.className = 'toast show' + (bad ? ' bad' : '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.className = 'toast'; }, 2600);
+  }
+
+  function setInputStatus(ok, text) {
+    if (!inStatus) return;
+    inStatus.style.display = 'inline-block';
+    inStatus.textContent = text || (ok ? '已发送' : '未生效');
+    inStatus.className = 'tag in' + (ok ? '' : ' bad');
+  }
+
+  // 在手机画面上标出这次点击/滑动发送到的位置（绿=已发送到手机，红=发送失败）
+  function flashPoint(imgX, imgY, ok) {
+    try {
+      var rect = shot.getBoundingClientRect();
+      var stage = document.getElementById('stage');
+      var sr = stage.getBoundingClientRect();
+      var w = natW() || rect.width, h = natH() || rect.height;
+      if (!w || !h || !rect.width) return;
+      var left = (rect.left - sr.left) + (imgX / w) * rect.width;
+      var top = (rect.top - sr.top) + (imgY / h) * rect.height;
+      var d = document.createElement('div');
+      d.className = 'ripple' + (ok ? '' : ' bad');
+      d.style.left = left + 'px';
+      d.style.top = top + 'px';
+      stage.appendChild(d);
+      setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 700);
+    } catch (e) { /* ignore */ }
+  }
+
+  function detectLabel() {
+    var ua = navigator.userAgent || '';
+    if (/iPad/i.test(ua) || (/Macintosh/i.test(ua) && /Mobile/i.test(ua))) return 'iPad 控制端';
+    if (/iPhone/i.test(ua)) return 'iPhone 控制端';
+    if (/Android/i.test(ua)) return /Mobile/i.test(ua) ? 'Android 手机控制端' : 'Android 平板控制端';
+    if (/Windows/i.test(ua)) return 'Windows 电脑控制端';
+    if (/Macintosh|Mac OS X/i.test(ua)) return 'Mac 电脑控制端';
+    if (/Linux/i.test(ua)) return 'Linux 电脑控制端';
+    return '控制端';
+  }
+
+  // 每个标签页一个独立控制端 ID：同一台电脑开多个标签页也视为多个控制端，互不影响
+  function getCid() {
+    try {
+      var c = sessionStorage.getItem('ff_ctrl_id');
+      if (!c) {
+        c = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+        sessionStorage.setItem('ff_ctrl_id', c);
+      }
+      return c;
+    } catch (e) {
+      return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    }
+  }
+
+  var cid = getCid();
+  var cname = detectLabel();
+  var qs = 'token=' + encodeURIComponent(token) + '&cid=' + encodeURIComponent(cid)
+    + '&cname=' + encodeURIComponent(cname) + '&mode=' + encodeURIComponent(mode);
+
+  document.getElementById('modeTag').textContent = mode === 'adb' ? 'ADB 模式' : '无障碍模式';
+  var meLabelEl = document.getElementById('meLabel');
+  if (meLabelEl) meLabelEl.textContent = cname;
+  // 当前控制链路：优先使用电脑端连接时带过来的 via 参数（与设置页连接方式一致），否则按当前访问地址判断
+  function viaName() {
+    if (via === 'lan') return '内网直连';
+    if (via === 'tailscale' || via === 'ts') return 'Tailscale';
+    if (via === 'usb') return '数据线 ADB';
+    if (via === 'manual') {
+      var mh = location.hostname || '';
+      if (/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(mh)) return 'Tailscale（手动地址）';
+      if (/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(mh)) return '内网直连（手动地址）';
+      return '手动地址';
+    }
+    var h = location.hostname || '';
+    if (/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h)) return 'Tailscale';
+    if (/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h)) return '内网直连';
+    if (h === '127.0.0.1' || h === 'localhost') return '本机';
+    return '直连';
+  }
+  function viaFullText() {
+    var h = location.hostname || '';
+    var port = location.port ? ':' + location.port : '';
+    return viaName() + ' · ' + h + port;
+  }
+  var viaTagEl = document.getElementById('viaTag');
+  if (viaTagEl) viaTagEl.textContent = viaName();
+  var viaTextEl = document.getElementById('viaText');
+  if (viaTextEl) viaTextEl.textContent = viaFullText();
+
+  function stopWith(msg) {
+    stopped = true;
+    kickBanner.textContent = msg;
+    kickBanner.className = 'banner danger show';
+    fpsEl.textContent = '已断开';
+    try { ph.textContent = msg; } catch (e) {}
+    try { stopAudioStream(); } catch (e) {}
+    try { stopUploads(); } catch (e) {}
+  }
+
+  function ping() {
+    if (stopped) return;
+    fetch('/api/ping?t=' + Date.now()).then(function (r) { return r.json(); }).then(function (d) {
+      if (stopped) return;
+      document.getElementById('devName').textContent = (d.name || '手机端');
+      accBanner.classList.toggle('show', !d.accessibility);
+      scrBanner.classList.toggle('show', !d.screen);
+      if (typeof d.audio === 'boolean' && !d.audio && audioState.on && !audioState.chunks && !audioState.fatal) {
+        setAudioHint('声音：手机端不支持内录或未授予录音权限（需 Android 10+，并在手机重新开启屏幕共享时允许录音）', true);
+      }
+      dot.className = 'dot' + (d.accessibility ? ' on' : '');
+      if (typeof d.controllers === 'number') {
+        peerTag.textContent = '控制端 ' + Math.max(1, d.controllers);
+      }
+    }).catch(function () {});
+  }
+
+  function renderPeers(d) {
+    var list = d.controllers || [];
+    peerTag.textContent = '控制端 ' + Math.max(1, list.length);
+    var labels = [];
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i];
+      labels.push((c.label || '控制端') + (c.id === cid ? '（本页）' : ''));
+    }
+    var peersTextEl = document.getElementById('peersText');
+    if (peersTextEl) peersTextEl.textContent = labels.join('、') || cname;
+    if (list.length > 1) {
+      peerBanner.textContent = '多控制端同时在线（' + list.length + ' 个）：' + labels.join('、') + '。多个控制端的手势会排队依次执行，画面共用同一份采集。';
+      peerBanner.classList.add('show');
+    } else {
+      peerBanner.classList.remove('show');
+      peerBanner.textContent = '';
+    }
+  }
+
+  function pollControllers() {
+    if (stopped) return;
+    fetch('/api/controllers?' + qs + '&t=' + Date.now()).then(function (r) {
+      return r.json().then(function (d) { return { status: r.status, data: d }; });
+    }).then(function (res) {
+      if (stopped) return;
+      if (res.status === 403) {
+        var d = res.data || {};
+        if (d.kicked) { stopWith('已被手机端（主机）断开连接，当前页面停止控制。重新打开本控制页即可再次连接。'); return; }
+        stopWith('连接失败：' + (d.error || '令牌错误（默认令牌为 1）'));
+        return;
+      }
+      if (res.data && res.data.ok) renderPeers(res.data);
+    }).catch(function () {});
+  }
+
+  // 单次请求拉一帧：fetch -> blob -> objectURL -> shot.src。
+  // 旧实现每帧请求两次（new Image 预加载 + shot.src 再赋同一地址），且固定 700ms 才拉下一帧，
+  // 导致电脑端点击后要 1~2 秒画面才变化，内网直连也显得延迟很高。
+  var FRAME_FPS = 60;          // 目标帧率（可在侧栏「画面设置 → 帧率」选 10/30/60/90/120 帧）
+  var FPS_OPTIONS = [10, 30, 60, 90, 120];
+  var FRAME_TIMEOUT_MS = 8000;
+  var frameFpsTarget = FRAME_FPS;
+  var streamQuality = { max: 720, q: 62 };   // 侧栏「画质」：max=手机端采集长边像素（3000 表示原分辨率），q=JPEG 质量
+  try {
+    var svFps = Number(localStorage.getItem('ff_stream_fps2'));
+    if (FPS_OPTIONS.indexOf(svFps) >= 0) frameFpsTarget = svFps;
+    var svQ = String(localStorage.getItem('ff_stream_quality') || '').split(',');
+    var svMax = Number(svQ[0]), svVal = Number(svQ[1]);
+    if (svMax >= 360 && svMax <= 3000 && svVal >= 30 && svVal <= 95) streamQuality = { max: svMax, q: svVal };
+  } catch (e) { /* ignore */ }
+  var frameLoading = false;
+  var frameTimer = null;
+  var frameObjUrl = null;
+  var frameMs = 0;
+  var frameFps = 0;
+  var frameWinCount = 0;
+  var frameWinAt = 0;
+  var frameInfo = document.getElementById('frameInfo');
+
+  // 画面自适应 + 页面缩放：先按手机画面原始比例等比铺满 #stage，再乘以缩放百分比（zoomPct），
+  // 放大后按 panX / panY 平移（方向键控制），并限制平移范围使画面边缘不会缩进舞台内部。
+  var ZOOM_MIN = 50, ZOOM_MAX = 400, ZOOM_STEP = 10, PAN_STEP = 50;
+  var zoomPct = 100, panX = 0, panY = 0;
+  var zoomView = { sw: 0, sh: 0, dw: 0, dh: 0 };
+  try {
+    var svZoom = parseInt(localStorage.getItem('ff_zoom_pct'), 10);
+    if (svZoom >= ZOOM_MIN && svZoom <= ZOOM_MAX) zoomPct = Math.round(svZoom / ZOOM_STEP) * ZOOM_STEP;
+  } catch (e) { /* ignore */ }
+
+  function clampPan() {
+    var maxX = Math.max(0, (zoomView.dw - zoomView.sw) / 2);
+    var maxY = Math.max(0, (zoomView.dh - zoomView.sh) / 2);
+    if (panX < -maxX) panX = -maxX; else if (panX > maxX) panX = maxX;
+    if (panY < -maxY) panY = -maxY; else if (panY > maxY) panY = maxY;
+  }
+  function zoomLabel() { return Math.round(zoomPct) + '%'; }
+  function updateZoomUi() {
+    var el = document.getElementById('zoomPct');
+    if (el) el.textContent = zoomLabel();
+    var bi = document.getElementById('btnZoomIn'), bo = document.getElementById('btnZoomOut');
+    if (bi) bi.disabled = zoomPct >= ZOOM_MAX;
+    if (bo) bo.disabled = zoomPct <= ZOOM_MIN;
+    var zh = document.getElementById('zoomHint');
+    if (zh) zh.textContent = zoomPct > 100
+      ? '当前 ' + zoomLabel() + '：用键盘方向键 ↑ ↓ ← → 移动放大后的画面；点「重置」恢复 100%。'
+      : '点击或长按 + / − 调整缩放百分比；放大后可用键盘方向键 ↑ ↓ ← → 移动画面。';
+  }
+  function setZoom(pct, keepCenter) {
+    pct = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Math.round(pct / ZOOM_STEP) * ZOOM_STEP));
+    if (pct === zoomPct) return;
+    var old = zoomPct;
+    zoomPct = pct;
+    if (keepCenter && old > 0) { panX = Math.round(panX * pct / old); panY = Math.round(panY * pct / old); }
+    if (zoomPct <= 100) { panX = 0; panY = 0; }
+    try { localStorage.setItem('ff_zoom_pct', String(zoomPct)); } catch (e) { /* ignore */ }
+    layoutShot();
+    updateZoomUi();
+  }
+  function panBy(dx, dy) {
+    if (zoomPct <= 100) return false;
+    panX += dx; panY += dy;
+    layoutShot();
+    return true;
+  }
+  function layoutShot() {
+    if (!shot || !stageEl) return;
+    var w = natW() || 0, h = natH() || 0;
+    if (!w || !h) return;
+    var sw = stageEl.clientWidth, sh = stageEl.clientHeight;
+    if (!sw || !sh) return;
+    var fit = Math.min(sw / w, sh / h);
+    var z = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, zoomPct)) / 100;
+    var dw = Math.max(1, Math.round(w * fit * z)), dh = Math.max(1, Math.round(h * fit * z));
+    zoomView.sw = sw; zoomView.sh = sh; zoomView.dw = dw; zoomView.dh = dh;
+    clampPan();
+    var left = Math.round((sw - dw) / 2 + panX);
+    var top = Math.round((sh - dh) / 2 + panY);
+    if (shot.style.width !== dw + 'px') shot.style.width = dw + 'px';
+    if (shot.style.height !== dh + 'px') shot.style.height = dh + 'px';
+    if (shot.style.left !== left + 'px') shot.style.left = left + 'px';
+    if (shot.style.top !== top + 'px') shot.style.top = top + 'px';
+  }
+
+  function updateFrameInfo() {
+    if (!frameInfo || !hasShot) return;
+    var w = natW() || 0, h = natH() || 0;
+    frameInfo.textContent = (w && h ? (w + '×' + h + ' · ') : '') + (frameFps || 0) + 'fps · ' + frameMs + 'ms';
+  }
+
+  // 距下一帧的等待时间：目标间隔（1000/帧率）减去本帧请求+解码耗时，最少 0（按手机端能产出的最快速度拉取）
+  function nextFrameDelay() {
+    var iv = 1000 / Math.max(1, frameFpsTarget);
+    return Math.max(0, Math.round(iv - frameMs));
+  }
+
+  function scheduleFrame(delay) {
+    if (stopped) return;
+    clearTimeout(frameTimer);
+    frameTimer = setTimeout(refreshNow, typeof delay === 'number' ? delay : nextFrameDelay());
+  }
+
+  function onFrameFail(msg) {
+    if (stopped) return;
+    if (!hasShot) {
+      ph.style.display = 'block';
+      ph.textContent = msg || '读取手机画面失败（请确认已开启屏幕共享，或改用 ADB 模式）';
+    }
+    fpsEl.textContent = '画面刷新失败，重试中…';
+    scheduleFrame(400);
+  }
+
+  function refreshNow() {
+    if (stopped || frameLoading) return;
+    frameLoading = true;
+    var t0 = performance.now();
+    var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, FRAME_TIMEOUT_MS) : null;
+    fetch('/screen.jpg?' + qs + '&q=' + streamQuality.q + '&max=' + streamQuality.max + '&t=' + Date.now(), { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined })
+      .then(function (r) {
+        if (!r.ok) {
+          return r.json().catch(function () { return {}; }).then(function (d) {
+            throw new Error(d.error || ('读取手机画面失败（' + r.status + '）'));
+          });
+        }
+        return r.blob();
+      })
+      .then(function (blob) {
+        if (timer) clearTimeout(timer);
+        if (stopped) { frameLoading = false; return; }
+        var url = URL.createObjectURL(blob);
+        var prev = frameObjUrl;
+        frameObjUrl = url;
+        shot.onload = function () {
+          frameLoading = false;
+          frameMs = Math.round(performance.now() - t0);
+          frameWinCount++;
+          var now = performance.now();
+          if (!frameWinAt) frameWinAt = now;
+          if (now - frameWinAt >= 1000) {
+            frameFps = Math.round(frameWinCount * 1000 / (now - frameWinAt));
+            frameWinCount = 0;
+            frameWinAt = now;
+          }
+          var first = !hasShot;
+          hasShot = true;
+          if (shot.naturalWidth && shot.naturalHeight) { frameW = shot.naturalWidth; frameH = shot.naturalHeight; }
+          shot.style.display = 'block';
+          ph.style.display = 'none';
+          layoutShot();
+          if (first) { fpsEl.textContent = '画面正常'; renderFixedKeys(); }
+          updateFrameInfo();
+          if (prev) setTimeout(function () { try { URL.revokeObjectURL(prev); } catch (e) {} }, 1200);
+          scheduleFrame(nextFrameDelay());
+        };
+        shot.onerror = function () {
+          frameLoading = false;
+          try { URL.revokeObjectURL(url); } catch (e) {}
+          if (frameObjUrl === url) frameObjUrl = prev || null;
+          onFrameFail('读取手机画面失败（请确认已开启屏幕共享，或改用 ADB 模式）');
+        };
+        shot.src = url;
+      })
+      .catch(function (err) {
+        if (timer) clearTimeout(timer);
+        frameLoading = false;
+        var msg = (err && err.name === 'AbortError') ? '画面请求超时，重试中…'
+          : ('读取手机画面失败：' + ((err && err.message) || '网络不通'));
+        if (!hasShot) onFrameFail(msg);
+        else { fpsEl.textContent = '画面刷新失败，重试中…'; scheduleFrame(500); }
+      });
+  }
+
+  function postInput(payload) {
+    if (stopped) return Promise.resolve(null);
+    return fetch('/api/input?' + qs, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }).then(function (r) {
+      return r.json().then(function (d) { return { status: r.status, data: d }; });
+    }).then(function (res) {
+      if (stopped) return null;
+      var d = res.data || {};
+      if (res.status === 403) {
+        if (d.kicked) stopWith('已被手机端（主机）断开连接，当前页面停止控制。重新打开本控制页即可再次连接。');
+        else stopWith('连接失败：' + (d.error || '令牌错误（默认令牌为 1）'));
+        return d;
+      }
+      if (res.status === 200 && d.ok === false) {
+        var why = d.error || '请确认无障碍服务已开启';
+        setInputStatus(false, '输入未生效');
+        fpsEl.textContent = '输入未生效：' + why;
+        showToast('手机没有执行这次操作：' + why, true);
+        if (d.reason === 'no_accessibility' || d.accessibility === false) accBanner.classList.add('show');
+        return d;
+      }
+      if (d.ok) {
+        setInputStatus(true, '已发送');
+        fpsEl.textContent = '已发送指令 · ' + new Date().toLocaleTimeString();
+      }
+      return d;
+    }).catch(function () {
+      setInputStatus(false, '发送失败');
+      fpsEl.textContent = '指令发送失败（网络不通？）';
+      showToast('指令没有发到手机：请确认手机在线、代理服务正在运行', true);
+      return null;
+    });
+  }
+
+  // 底层输入请求：不弹提示（摇杆按住 / 视角滑动 / 按键按住这类高频动作使用），只返回手机响应
+  // 网络瞬断（如浏览器复用了被手机端关闭的 keep-alive 连接）时自动重试一次，避免偶尔丢按键
+  function rawInput(payload, noRetry) {
+    if (stopped) return Promise.resolve(null);
+    return fetch('/api/input?' + qs, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }).then(function (r) {
+      return r.json().then(function (d) { return { status: r.status, data: d }; });
+    }).then(function (res) {
+      if (stopped) return null;
+      var d = res.data || {};
+      if (res.status === 403) {
+        if (d.kicked) stopWith('已被手机端（主机）断开连接，当前页面停止控制。重新打开本控制页即可再次连接。');
+        else stopWith('连接失败：' + (d.error || '令牌错误（默认令牌为 1）'));
+        return d;
+      }
+      return d;
+    }).catch(function () {
+      if (!noRetry) {
+        return new Promise(function (res) { setTimeout(res, 70); }).then(function () {
+          return rawInput(payload, true);
+        });
+      }
+      return { ok: false, reason: 'network' };
+    });
+  }
+
+  window.key = function (k) { postInput({ action: 'key', key: k }); };
+  window.openAcc = function () { fetch('/api/open-accessibility', { method: 'POST' }).catch(function () {}); };
+  window.refreshNow = function () {
+    if (stopped) return;
+    if (frameLoading) { scheduleFrame(0); return; }
+    refreshNow();
+  };
+  window.sendText = function () {
+    var el = document.getElementById('txt');
+    if (!el) return;
+    var v = (el.value || '').trim();
+    if (!v) { showToast('请先输入要发送的文字', true); return; }
+    postInput({ action: 'text', text: v }).then(function (d) { if (d && d.ok) el.value = ''; });
+  };
+  var txtInput = document.getElementById('txt');
+  if (txtInput) {
+    txtInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && !e.isComposing) {
+        e.preventDefault();
+        window.sendText();
+      }
+    });
+  }
+
+  // ---------------- 文件发送：把电脑上的文件拖到本页面即可发送到手机「下载」目录 ----------------
+  var dropMaskEl = document.getElementById('dropMask');
+  var uploadBoxEl = document.getElementById('uploadBox');
+  var uploadTitleEl = document.getElementById('uploadTitle');
+  var uploadBarEl = document.getElementById('uploadBar');
+  var uploadSubEl = document.getElementById('uploadSub');
+  var uploadState = { queue: [], busy: false, done: 0, total: 0, xhr: null, current: null, hideTimer: null };
+  function fmtBytes(n) {
+    n = Number(n) || 0;
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    if (n < 1024 * 1024 * 1024) return (n / 1024 / 1024).toFixed(1) + ' MB';
+    return (n / 1024 / 1024 / 1024).toFixed(2) + ' GB';
+  }
+  function showDropMask(on) {
+    if (dropMaskEl) dropMaskEl.classList.toggle('show', !!on);
+  }
+  function showUploadBox(title, sub, pct, bad) {
+    if (!uploadBoxEl) return;
+    if (uploadState.hideTimer) { clearTimeout(uploadState.hideTimer); uploadState.hideTimer = null; }
+    uploadBoxEl.hidden = false;
+    uploadBoxEl.classList.toggle('bad', !!bad);
+    if (uploadTitleEl) uploadTitleEl.textContent = title || '';
+    if (uploadSubEl) uploadSubEl.textContent = sub || '';
+    if (uploadBarEl) uploadBarEl.style.width = Math.max(0, Math.min(100, Number(pct) || 0)) + '%';
+  }
+  function hideUploadBoxLater(ms) {
+    if (uploadState.hideTimer) clearTimeout(uploadState.hideTimer);
+    uploadState.hideTimer = setTimeout(function () {
+      uploadState.hideTimer = null;
+      if (!uploadState.busy && uploadBoxEl) uploadBoxEl.hidden = true;
+    }, ms || 2600);
+  }
+  function hasDraggedFiles(e) {
+    var dt = e && e.dataTransfer;
+    if (!dt) return false;
+    var types = dt.types;
+    if (types) {
+      for (var i = 0; i < types.length; i++) if (types[i] === 'Files') return true;
+    }
+    return false;
+  }
+  var dragDepth = 0;
+  window.addEventListener('dragenter', function (e) {
+    if (!hasDraggedFiles(e)) return;
+    e.preventDefault();
+    dragDepth++;
+    showDropMask(true);
+  });
+  window.addEventListener('dragover', function (e) {
+    if (!hasDraggedFiles(e)) return;
+    e.preventDefault();
+    try { e.dataTransfer.dropEffect = 'copy'; } catch (err) { /* ignore */ }
+    if (dropMaskEl && !dropMaskEl.classList.contains('show')) showDropMask(true);
+  });
+  window.addEventListener('dragleave', function (e) {
+    if (!hasDraggedFiles(e)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (!dragDepth) showDropMask(false);
+  });
+  window.addEventListener('drop', function (e) {
+    if (!hasDraggedFiles(e)) return;
+    e.preventDefault();
+    try { e.stopPropagation(); } catch (err) { /* ignore */ }
+    dragDepth = 0;
+    showDropMask(false);
+    var list = [];
+    var fl = e.dataTransfer && e.dataTransfer.files ? e.dataTransfer.files : [];
+    for (var i = 0; i < fl.length; i++) if (fl[i]) list.push(fl[i]);
+    if (!list.length) return;
+    if (stopped) { showToast('已断开连接，无法发送文件', true); return; }
+    enqueueUploads(list);
+  });
+  function enqueueUploads(files) {
+    for (var i = 0; i < files.length; i++) uploadState.queue.push(files[i]);
+    if (!uploadState.busy) {
+      uploadState.done = 0;
+      uploadState.total = uploadState.queue.length;
+      pumpUploads();
+    } else {
+      uploadState.total = uploadState.done + (uploadState.current ? 1 : 0) + uploadState.queue.length;
+    }
+  }
+  function pumpUploads() {
+    if (stopped) {
+      uploadState.queue = [];
+      uploadState.busy = false;
+      uploadState.current = null;
+      return;
+    }
+    var f = uploadState.queue.shift();
+    if (!f) {
+      uploadState.busy = false;
+      uploadState.current = null;
+      hideUploadBoxLater(2600);
+      return;
+    }
+    uploadState.busy = true;
+    uploadState.current = f;
+    var idx = uploadState.done + 1;
+    var total = Math.max(idx, uploadState.total);
+    var name = f.name || 'file';
+    showUploadBox('正在发送文件（' + idx + '/' + total + '）：' + name, '0% · ' + fmtBytes(f.size || 0), 0, false);
+    uploadOne(f, idx, total, function () {
+      uploadState.done++;
+      uploadState.current = null;
+      uploadState.xhr = null;
+      pumpUploads();
+    });
+  }
+  function uploadOne(file, idx, total, done) {
+    var name = file.name || 'file';
+    var xhr = new XMLHttpRequest();
+    uploadState.xhr = xhr;
+    var finished = false;
+    function finish(err, res) {
+      if (finished) return;
+      finished = true;
+      if (err && stopped) { done(); return; }
+      if (err) {
+        var msg = (err && err.message) || '发送失败';
+        showUploadBox('发送失败（' + idx + '/' + total + '）：' + name, msg, 100, true);
+        showToast('文件发送失败：' + name + '（' + msg + '）', true);
+        hideUploadBoxLater(3600);
+      } else {
+        var saved = (res && (res.name || res.path)) || name;
+        var dirTxt = (res && res.dir) || '「下载」目录';
+        var sz = res && res.size != null ? res.size : (file.size || 0);
+        showUploadBox('已发送到手机（' + idx + '/' + total + '）：' + name,
+          '已保存到手机' + dirTxt + '：' + saved + '（' + fmtBytes(sz) + '）', 100, false);
+        showToast('文件已发送到手机' + dirTxt + '：' + saved);
+        hideUploadBoxLater(2800);
+      }
+      done();
+    }
+    var url = '/api/upload?' + qs + '&name=' + encodeURIComponent(name) + '&size=' + encodeURIComponent(file.size || 0) + '&t=' + Date.now();
+    try {
+      xhr.open('POST', url, true);
+      xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+      xhr.upload.onprogress = function (ev) {
+        if (!ev.lengthComputable) return;
+        var pct = ev.total > 0 ? Math.round(ev.loaded * 100 / ev.total) : 0;
+        showUploadBox('正在发送文件（' + idx + '/' + total + '）：' + name,
+          pct + '% · ' + fmtBytes(ev.loaded) + ' / ' + fmtBytes(ev.total), pct, false);
+      };
+      xhr.onload = function () {
+        var d = null;
+        try { d = JSON.parse(xhr.responseText || '{}'); } catch (e) { d = null; }
+        if (xhr.status >= 200 && xhr.status < 300 && d && d.ok) finish(null, d);
+        else finish(new Error((d && (d.error || d.message)) || ('HTTP ' + xhr.status)));
+      };
+      xhr.onerror = function () { finish(new Error('网络错误，无法连接手机')); };
+      xhr.onabort = function () { finish(new Error('已取消')); };
+      xhr.ontimeout = function () { finish(new Error('发送超时')); };
+      xhr.send(file);
+    } catch (err) {
+      finish(err);
+    }
+  }
+  function stopUploads() {
+    uploadState.queue = [];
+    if (uploadState.xhr) { try { uploadState.xhr.abort(); } catch (e) { /* ignore */ } }
+    uploadState.busy = false;
+    uploadState.current = null;
+    uploadState.xhr = null;
+    showDropMask(false);
+    if (uploadState.hideTimer) { clearTimeout(uploadState.hideTimer); uploadState.hideTimer = null; }
+    if (uploadBoxEl) uploadBoxEl.hidden = true;
+  }
+
+  // ---------------- 固定键位（原神 / 绝区零 / 异环） ----------------
+  // 键位格式：{ key: 'KeyQ', label: 'Q', x: 画面像素X, y: 画面像素Y, note: '可选说明', ref: 可选 }
+  // key 推荐用 KeyboardEvent.code（与输入法/大小写无关，如 KeyQ / Digit1 / Space），也兼容 e.key（如 'q'、'Shift'、'Escape'）。
+  // x / y 默认是手机画面像素坐标（#shot 的 naturalWidth × naturalHeight，与 /api/input 的 x/y 一致）；
+  // 带 ref: true 的条目，x / y 是原神横屏参考画面（2250 × 1020）上的坐标，发送时按手机当前画面尺寸等比缩放。
+  var GENSHIN_REF = { w: 2250, h: 1020 };
+  // 原神按键预设（按 2250×1020 横屏截图中各按键标注位置量取）
+  var GENSHIN_STICK = { cx: 415, cy: 777, r: 140 };   // 左侧虚拟摇杆中心与推杆半径
+  var GENSHIN_ATTACK = { x: 1805, y: 780 };           // 右下角「鼠标左键」（普通攻击）
+  var GENSHIN_SPRINT = { x: 1960, y: 878 };           // 「shift 或鼠标右键」（冲刺/闪避）
+  var GENSHIN_CAMERA = { x: 1450, y: 430 };           // 鼠标移动转视角时在手机画面上滑动的中心点
+  var GENSHIN_PRESET = [
+    { key: 'Escape', label: 'Esc', x: 152, y: 60, note: '菜单', ref: true },
+    { key: 'KeyM', label: 'M', x: 280, y: 145, note: '地图', ref: true },
+    { key: 'KeyF', label: 'F', x: 1272, y: 543, note: '交互', ref: true },
+    { key: 'Digit1', label: '1', x: 1965, y: 222, note: '角色 1', ref: true },
+    { key: 'Digit2', label: '2', x: 1965, y: 338, note: '角色 2', ref: true },
+    { key: 'Digit3', label: '3', x: 1955, y: 435, note: '角色 3', ref: true },
+    { key: 'Space', label: '空格', x: 1975, y: 660, note: '跳跃', ref: true },
+    { key: 'KeyE', label: 'E', x: 1626, y: 878, note: '元素战技', ref: true },
+    { key: 'KeyQ', label: 'Q', x: 1468, y: 920, note: '元素爆发', ref: true },
+    { key: 'Shift', label: 'Shift/右键', x: 1960, y: 878, note: '冲刺/闪避', ref: true },
+    { key: '', label: '鼠标左键', x: 1805, y: 780, note: '普攻（Alt+左键=正常点击）', ref: true }
+  ];
+  var VIDEO_SWIPE_FRAC = 0.18;   // 视频快进/后退滑动距离（占画面宽度的比例）
+  var VIDEO_SWIPE_MS = 260;      // 滑动时长
+  var VIDEO_DOUBLE_TAP_GAP = 120; // 屏幕中央双击的两次点击间隔
+  // 播放视频预设（电脑控制手机看视频用）：
+  //   空格 → 双击屏幕中央（播放/暂停）；小键盘 6 → 稍向右滑（快进）；小键盘 4 → 稍向左滑（后退）
+  //   gesture 条目不需要 x/y 坐标，按手机当前画面尺寸实时计算手势位置。
+  var VIDEO_PRESET = [
+    { key: 'Space', code: 'Space', label: '空格', gesture: 'doubletap', note: '屏幕中央双击（播放/暂停）' },
+    { code: 'Numpad6', key: 'Numpad6', label: '小键盘 6', gesture: 'swipe_right', note: '稍向右滑（视频快进）' },
+    { code: 'Numpad4', key: 'Numpad4', label: '小键盘 4', gesture: 'swipe_left', note: '稍向左滑（视频后退）' }
+  ];
+  var FK_TABS = [
+    { id: 'video', name: '播放视频' },
+    { id: 'genshin', name: '原神' },
+    { id: 'zzz', name: '绝区零' },
+    { id: 'yihuan', name: '异环' }
+  ];
+  var FK_HELP = {
+    video: '空格：双击屏幕中央（播放/暂停）。\n小键盘 6：在屏幕中央稍向右滑（视频快进）。\n小键盘 4：在屏幕中央稍向左滑（视频后退）。\n\n鼠标左键按住不动 = 长按（视频网站长按倍数播放），按住后拖动 = 滑动。\n使用前请点击「启用播放视频预设」，停用后键盘按键不再触发。',
+    genshin: '按 Esc/M/F/1/2/3/空格/E/Q/Shift 点击对应按键（按住不放=长按，松开=抬起）。\nWASD：推左摇杆跑动。\n鼠标移动：转视角。\n鼠标左键：普攻（按住 Alt 时恢复鼠标正常点击/拖动）。\n鼠标右键：冲刺/闪避。\n使用前请点击「启用原神预设模式」，停用后键盘按键不再触发。',
+    zzz: '该预设暂未配置固定键位。',
+    yihuan: '该预设暂未配置固定键位。'
+  };
+  function fkTabById(id) {
+    for (var i = 0; i < FK_TABS.length; i++) if (FK_TABS[i].id === id) return FK_TABS[i];
+    return FK_TABS[0];
+  }
+  var FIXED_KEYS = { video: VIDEO_PRESET.slice(), genshin: GENSHIN_PRESET.slice(), zzz: [], yihuan: [] };
+  try {
+    // 用新键 ff_fixed_keys_v2，且空数组不再覆盖内置预设：
+    // 旧版本（原神键位还是空的时候）可能在浏览器里留下 {"genshin":[]} 的 ff_fixed_keys，
+    // 一旦覆盖就会让原神预设变成空表，电脑端按任何键盘按键都匹配不到 → 全部失效。
+    try { localStorage.removeItem('ff_fixed_keys'); } catch (eOld) { /* ignore */ }
+    var savedFk = JSON.parse(localStorage.getItem('ff_fixed_keys_v2') || 'null');
+    if (savedFk && typeof savedFk === 'object') {
+      FK_TABS.forEach(function (t) {
+        var arr = savedFk[t.id];
+        if (Array.isArray(arr) && arr.length > 0) FIXED_KEYS[t.id] = arr;
+      });
+    }
+  } catch (e) { /* ignore */ }
+  if (!Array.isArray(FIXED_KEYS.video) || !FIXED_KEYS.video.length) FIXED_KEYS.video = VIDEO_PRESET.slice();
+  if (!Array.isArray(FIXED_KEYS.genshin) || !FIXED_KEYS.genshin.length) FIXED_KEYS.genshin = GENSHIN_PRESET.slice();
+  var fkActive = 'video';
+  var presetOn = false;
+
+  function fixedKeyItems() {
+    var list = FIXED_KEYS[fkActive];
+    return Array.isArray(list) ? list : [];
+  }
+  function fixedKeyGesture(it) {
+    return (it && typeof it.gesture === 'string') ? it.gesture : '';
+  }
+  function fixedKeyPoint(it) {
+    var w = natW() || 0, h = natH() || 0;
+    if (!w || !h) return null;
+    var x = Number(it.x) || 0, y = Number(it.y) || 0;
+    if (it.ref) { x = x / GENSHIN_REF.w * w; y = y / GENSHIN_REF.h * h; }
+    return {
+      x: Math.max(0, Math.min(w - 1, Math.round(x))),
+      y: Math.max(0, Math.min(h - 1, Math.round(y)))
+    };
+  }
+  // 执行预设手势（双击屏幕中央 / 左右滑动）。位置按手机当前画面尺寸换算。
+  function runFixedGesture(g) {
+    if (stopped) return;
+    var w = natW() || 0, h = natH() || 0;
+    if (!w || !h) { showToast('手机画面尚未加载，无法发送固定键位', true); return; }
+    if (g === 'doubletap') {
+      var cx = Math.round(w / 2), cy = Math.round(h / 2);
+      postInput({ action: 'tap', x: cx, y: cy }).then(function (d) { flashPoint(cx, cy, !!(d && d.ok)); });
+      setTimeout(function () {
+        if (stopped) return;
+        postInput({ action: 'tap', x: cx, y: cy }).then(function (d) { flashPoint(cx, cy, !!(d && d.ok)); });
+      }, VIDEO_DOUBLE_TAP_GAP);
+      return;
+    }
+    if (g === 'swipe_right' || g === 'swipe_left') {
+      var dir = g === 'swipe_right' ? 1 : -1;
+      var dist = Math.max(40, Math.round(w * VIDEO_SWIPE_FRAC));
+      var sx = Math.round(w / 2 - dir * dist / 2);
+      var ex = Math.round(w / 2 + dir * dist / 2);
+      var sy = Math.round(h / 2);
+      sx = Math.max(0, Math.min(w - 1, sx));
+      ex = Math.max(0, Math.min(w - 1, ex));
+      postInput({ action: 'swipe', x1: sx, y1: sy, x2: ex, y2: sy, duration: VIDEO_SWIPE_MS }).then(function (d) {
+        flashPoint((sx + ex) / 2, sy, !!(d && d.ok));
+      });
+    }
+  }
+  function fireFixedKey(it) {
+    if (!it || stopped) return;
+    var g = fixedKeyGesture(it);
+    if (g) { runFixedGesture(g); return; }
+    var pt = fixedKeyPoint(it);
+    if (!pt) { showToast('手机画面尚未加载，无法发送固定键位', true); return; }
+    postInput({ action: 'tap', x: pt.x, y: pt.y }).then(function (d) { flashPoint(pt.x, pt.y, !!(d && d.ok)); });
+  }
+
+  // ---- 键盘按键 / 预设鼠标键：按下 → hold（手指按下不抬起），松开 → release（手指抬起）----
+  // 这样长按与短按按真实按住时长传到手机（短按≈点击，长按=按住）；多个按键/摇杆同时按下时各自独立 hold，互不打断。
+  // 旧版 APK 不认识 hold（返回 ok:false）时，松开后按按住时长退回 tap（<350ms）或 longpress（>=350ms）。
+  var HOLD_LONG_FALLBACK_MS = 350;
+  var keyHolds = {};    // 键盘按键 e.code -> hold 状态
+  var mouseHold = null; // 原神预设下鼠标左/右键按住状态
+
+  function fixedKeyMatch(code, key) {
+    var items = fixedKeyItems();
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      if (!it) continue;
+      var wantKey = it.key || '';
+      var wantCode = it.code || '';
+      var hit = (wantCode && wantCode === code) || (wantKey && (wantKey === code || wantKey === key || wantKey.toLowerCase() === String(key).toLowerCase()));
+      if (hit) return it;
+    }
+    return null;
+  }
+  function holdStart(st, id, pt) {
+    st.id = id; st.x = pt.x; st.y = pt.y; st.at = Date.now();
+    st.pending = true; st.released = false; st.fallback = false;
+    rawInput({ action: 'hold', id: id, x: pt.x, y: pt.y }).then(function (d) {
+      st.pending = false;
+      if (d && d.ok) {
+        if (st.released) finishHold(st);
+      } else if (d && d.ok === false && d.reason !== 'no_accessibility' && d.reason !== 'network') {
+        st.fallback = true;
+        if (st.released) finishHold(st);
+      } else if (st.onDrop) {
+        st.onDrop();
+      }
+    });
+  }
+  function finishHold(st) {
+    var held = Date.now() - st.at;
+    if (st.fallback) {
+      var act = held >= HOLD_LONG_FALLBACK_MS ? 'longpress' : 'tap';
+      postInput({ action: act, x: st.x, y: st.y }).then(function (d) { flashPoint(st.x, st.y, !!(d && d.ok)); });
+      return;
+    }
+    rawInput({ action: 'release', id: st.id }).then(function (d) {
+      var ok = !(d && d.ok === false && d.reason !== 'network');
+      flashPoint(st.x, st.y, ok);
+      if (!ok) setInputStatus(false, '松开未生效');
+    });
+  }
+  function keyHoldStart(code, it) {
+    if (!it || stopped) return;
+    var pt = fixedKeyPoint(it);
+    if (!pt) { showToast('手机画面尚未加载，无法发送固定键位', true); return; }
+    if (keyHolds[code]) return;
+    var st = {};
+    st.onDrop = function () { delete keyHolds[code]; };
+    keyHolds[code] = st;
+    holdStart(st, 'k:' + code, pt);
+  }
+  function keyHoldEnd(code) {
+    var st = keyHolds[code];
+    if (!st) return;
+    delete keyHolds[code];
+    st.released = true;
+    if (st.pending) return;
+    finishHold(st);
+  }
+  function mouseHoldStart(id, rx, ry) {
+    var pt = genPt(rx, ry);
+    if (!pt) return;
+    if (mouseHold) mouseHoldEnd();
+    var st = {};
+    st.onDrop = function () { if (mouseHold === st) mouseHold = null; };
+    mouseHold = st;
+    holdStart(st, id, pt);
+  }
+  function mouseHoldEnd() {
+    var st = mouseHold;
+    if (!st) return;
+    mouseHold = null;
+    st.released = true;
+    if (st.pending) return;
+    finishHold(st);
+  }
+  function releaseAllHolds() {
+    for (var c in keyHolds) keyHoldEnd(c);
+    mouseHoldEnd();
+    cancelPointerPress();
+    releaseStick();
+    releaseLook();
+  }
+  function fkPresetButtonLabel() {
+    var tab = fkTabById(fkActive);
+    var suffix = fkActive === 'genshin' ? '模式' : '';
+    if (presetOn) return '■ ' + tab.name + '预设运行中（点击停用）';
+    return '▶ 启用' + tab.name + '预设' + suffix;
+  }
+  function updateFkPresetUi() {
+    var b = document.getElementById('btnPreset');
+    if (b) {
+      b.textContent = fkPresetButtonLabel();
+      b.classList.toggle('active', !!presetOn);
+    }
+    var tagEl = document.getElementById('presetTag');
+    if (tagEl) {
+      tagEl.textContent = (fkTabById(fkActive).name || '') + '预设';
+      tagEl.style.display = presetOn ? 'inline-block' : 'none';
+    }
+  }
+  var fkHelpOpen = false;
+  function updateFkHelp() {
+    var tab = fkTabById(fkActive);
+    var titleEl = document.getElementById('fkHelpTitle');
+    var bodyEl = document.getElementById('fkHelpBody');
+    if (titleEl) titleEl.textContent = '固定键位说明 · ' + tab.name;
+    if (bodyEl) bodyEl.textContent = FK_HELP[fkActive] || '该预设暂无固定键位说明。';
+  }
+  function openFkHelp() {
+    fkHelpOpen = true;
+    updateFkHelp();
+    var mask = document.getElementById('fkHelpMask');
+    if (mask) { mask.classList.add('show'); mask.setAttribute('aria-hidden', 'false'); }
+  }
+  function closeFkHelp() {
+    fkHelpOpen = false;
+    var mask = document.getElementById('fkHelpMask');
+    if (mask) { mask.classList.remove('show'); mask.setAttribute('aria-hidden', 'true'); }
+  }
+  function renderFixedKeys() {
+    var sel = document.getElementById('fkSelect');
+    if (sel && sel.value !== fkActive) sel.value = fkActive;
+    updateFkPresetUi();
+    if (fkHelpOpen) updateFkHelp();
+  }
+  var fkSelectEl = document.getElementById('fkSelect');
+  if (fkSelectEl) {
+    fkSelectEl.addEventListener('change', function () {
+      var id = fkSelectEl.value;
+      if (!id || !FIXED_KEYS[id]) return;
+      fkActive = id;
+      if (presetOn) setPreset(false, true);
+      renderFixedKeys();
+      try { fkSelectEl.blur(); } catch (err) {}
+    });
+  }
+  var fkHelpBtnEl = document.getElementById('fkHelpBtn');
+  if (fkHelpBtnEl) fkHelpBtnEl.addEventListener('click', function () { openFkHelp(); });
+  var fkHelpCloseEl = document.getElementById('fkHelpClose');
+  if (fkHelpCloseEl) fkHelpCloseEl.addEventListener('click', closeFkHelp);
+  var fkHelpMaskEl = document.getElementById('fkHelpMask');
+  if (fkHelpMaskEl) fkHelpMaskEl.addEventListener('click', function (e) { if (e.target === fkHelpMaskEl) closeFkHelp(); });
+
+  document.addEventListener('keydown', function (e) {
+    if (stopped) return;
+    if (fkHelpOpen) {
+      if (e.key === 'Escape') { e.preventDefault(); closeFkHelp(); }
+      return;
+    }
+    var t = e.target || {};
+    var tag = (t.tagName || '').toUpperCase();
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || t.isContentEditable) return;
+    var code = e.code || '';
+    var key = e.key || '';
+    if (e.ctrlKey || e.metaKey) return;
+    // 页面缩放：放大后用方向键移动画面（← 看左边 / → 看右边 / ↑ 看上边 / ↓ 看下边；按住可连续移动）
+    // 小键盘数字键（NumLock 关闭时 key 也会变成 Arrow*）不参与画面平移，留给固定键位预设使用
+    if (zoomPct > 100 && !/^Numpad/.test(code)) {
+      var ax = 0, ay = 0;
+      if (code === 'ArrowLeft' || key === 'ArrowLeft') ax = PAN_STEP;
+      else if (code === 'ArrowRight' || key === 'ArrowRight') ax = -PAN_STEP;
+      else if (code === 'ArrowUp' || key === 'ArrowUp') ay = PAN_STEP;
+      else if (code === 'ArrowDown' || key === 'ArrowDown') ay = -PAN_STEP;
+      if (ax || ay) { e.preventDefault(); panBy(ax, ay); return; }
+    }
+    // 未启用当前预设时，固定键位不响应键盘
+    if (!presetOn) return;
+    // 原神预设：W/A/S/D（可组合）按住期间持续推左侧摇杆
+    if (genshinPresetOn()) {
+      var dir = STICK_KEYS[code] || STICK_KEYS[key] || STICK_KEYS[String(key).toLowerCase()];
+      if (dir) {
+        e.preventDefault();
+        if (!e.repeat && !stickState.dirs[dir]) { stickState.dirs[dir] = true; stickUpdate(); }
+        return;
+      }
+    }
+    if (e.altKey) return;
+    var it = fixedKeyMatch(code, key);
+    if (it) {
+      e.preventDefault();
+      if (fixedKeyGesture(it)) {
+        if (!e.repeat) fireFixedKey(it);
+      } else if (!e.repeat) {
+        keyHoldStart(code || key, it);
+      }
+      return;
+    }
+  });
+  document.addEventListener('keyup', function (e) {
+    var code = e.code || '';
+    var key = e.key || '';
+    if (genshinPresetOn()) {
+      var dir = STICK_KEYS[code] || STICK_KEYS[key] || STICK_KEYS[String(key).toLowerCase()];
+      if (dir && stickState.dirs[dir]) {
+        stickState.dirs[dir] = false;
+        stickUpdate();
+      }
+    }
+    var kc = code || key;
+    if (keyHolds[kc]) keyHoldEnd(kc);
+  });
+  renderFixedKeys();
+
+  // ---------------- 鼠标滚轮 = 手机画面上下滑动 ----------------
+  // 滚轮向上（deltaY<0）→ 手指向下滑；滚轮向下（deltaY>0）→ 手指向上滑。
+  // 连续滚轮事件在 50ms 内合并成一次滑动；上一次滑动完成前不堆积手势，避免队列越积越慢。
+  var wheelAcc = 0;
+  var wheelTimer = null;
+  var wheelX = 0;
+  var wheelY = 0;
+  var wheelBusy = false;
+  function swipeRange(center, dist, maxV) {
+    var a = Math.max(0, Math.min(maxV - 1, center - dist / 2));
+    var b = Math.min(maxV - 1, a + dist);
+    a = Math.max(0, b - dist);
+    return [a, b];
+  }
+  function flushWheel() {
+    wheelTimer = null;
+    if (stopped) { wheelAcc = 0; return; }
+    if (wheelBusy) { wheelTimer = setTimeout(flushWheel, 60); return; }
+    if (Math.abs(wheelAcc) < 1) { wheelAcc = 0; return; }
+    var dy = wheelAcc;
+    wheelAcc = 0;
+    var w = natW() || 0, h = natH() || 0;
+    if (!w || !h) return;
+    var dist = Math.max(50, Math.min(h * 0.6, Math.abs(dy) * 1.5));
+    var yr = swipeRange(wheelY, dist, h);
+    var x = Math.max(0, Math.min(w - 1, Math.round(wheelX)));
+    var y1, y2;
+    if (dy < 0) { y1 = Math.round(yr[0]); y2 = Math.round(yr[1]); }
+    else { y1 = Math.round(yr[1]); y2 = Math.round(yr[0]); }
+    if (Math.abs(y1 - y2) < 4) return;
+    var dur = Math.max(120, Math.min(450, Math.round(dist * 1.1)));
+    wheelBusy = true;
+    postInput({ action: 'swipe', x1: x, y1: y1, x2: x, y2: y2, duration: dur }).then(function (d) {
+      wheelBusy = false;
+      flashPoint(x, (y1 + y2) / 2, !!(d && d.ok));
+      if (Math.abs(wheelAcc) >= 1 && !wheelTimer) wheelTimer = setTimeout(flushWheel, 30);
+    });
+  }
+  function onWheel(e) {
+    if (stopped || !hasShot) return;
+    e.preventDefault();
+    var d = e.deltaY;
+    if (e.deltaMode === 1) d *= 16;
+    else if (e.deltaMode === 2) d *= 400;
+    if (!d) return;
+    wheelAcc += d;
+    var pt = point(e);
+    if (!e.clientX && !e.clientY) {
+      pt = { x: Math.round((natW() || 0) / 2), y: Math.round((natH() || 0) / 2) };
+    }
+    wheelX = pt.x;
+    wheelY = pt.y;
+    if (!wheelTimer) wheelTimer = setTimeout(flushWheel, 50);
+  }
+  var stageEl = document.getElementById('stage');
+  if (stageEl) stageEl.addEventListener('wheel', onWheel, { passive: false });
+
+  // ---------------- 原神预设模式 ----------------
+  // 启用后（仅「原神」选项卡）：
+  //  1) W/A/S/D（可组合）→ 按住期间持续推手机左侧虚拟摇杆跑动（/api/input action=stick / stickmove / stickend；
+  //     旧版 APK 不认识 stick 时自动退回循环短 swipe 模拟按住）
+  //  2) 鼠标在画面上移动（不按 Alt）→ 按鼠标移动方向在手机画面上滑动，转动游戏视角
+  //  3) 鼠标左键（不按 Alt）→ 点击预设「鼠标左键」位置（普攻）；按住 Alt 时恢复为按鼠标位置正常点击/拖动
+  //  4) 鼠标右键（不按 Alt）→ 点击预设「shift 或鼠标右键」位置（冲刺/闪避）
+  //  5) 其余预设按键（Esc/M/F/1/2/3/空格/E/Q/Shift）走固定键位点击
+  var altHeld = false;
+  var STICK_KEYS = { KeyW: 'W', KeyA: 'A', KeyS: 'S', KeyD: 'D', w: 'W', a: 'A', s: 'S', d: 'D' };
+  var stickState = { dirs: {}, held: false, mode: '', at: null, inflight: false, want: undefined, fbTimer: null };
+  var lookState = { last: null, accX: 0, accY: 0, timer: null, idleTimer: null, busy: false, held: false, pos: null, fallback: false, gen: 0 };
+
+  function genPt(x, y) {
+    var w = natW() || 0, h = natH() || 0;
+    if (!w || !h) return null;
+    return {
+      x: Math.max(0, Math.min(w - 1, Math.round(x / GENSHIN_REF.w * w))),
+      y: Math.max(0, Math.min(h - 1, Math.round(y / GENSHIN_REF.h * h)))
+    };
+  }
+  // ---- 左摇杆（WASD 按住 = 推住摇杆） ----
+  function stickTargetRef() {
+    var d = stickState.dirs, dx = 0, dy = 0;
+    if (d.W) dy -= 1;
+    if (d.S) dy += 1;
+    if (d.A) dx -= 1;
+    if (d.D) dx += 1;
+    if (!dx && !dy) return null;
+    var len = Math.hypot(dx, dy);
+    return { x: GENSHIN_STICK.cx + dx / len * GENSHIN_STICK.r, y: GENSHIN_STICK.cy + dy / len * GENSHIN_STICK.r };
+  }
+  function stickUpdate() {
+    var t = stickTargetRef();
+    stickState.want = t ? genPt(t.x, t.y) : null;
+    pumpStick();
+  }
+  function stopStickFallback() {
+    if (stickState.fbTimer) { clearTimeout(stickState.fbTimer); stickState.fbTimer = null; }
+  }
+  function pumpStick() {
+    if (stopped || stickState.inflight) return;
+    var want = stickState.want;
+    if (!want) {
+      stopStickFallback();
+      if (!stickState.held) { stickState.mode = ''; return; }
+      if (stickState.mode === 'hold') {
+        stickState.inflight = true;
+        rawInput({ action: 'stickend' }).then(function () {
+          stickState.inflight = false;
+          stickState.held = false; stickState.mode = ''; stickState.at = null;
+          pumpStick();
+        });
+      } else {
+        stickState.held = false; stickState.mode = ''; stickState.at = null;
+      }
+      return;
+    }
+    if (stickState.held && stickState.at && stickState.at.x === want.x && stickState.at.y === want.y) {
+      if (stickState.mode === 'fallback' && !stickState.fbTimer && !stickState.inflight) fallbackStep();
+      return;
+    }
+    if (!stickState.held) {
+      var c = genPt(GENSHIN_STICK.cx, GENSHIN_STICK.cy);
+      if (!c) return;
+      stickState.inflight = true;
+      rawInput({ action: 'stick', x1: c.x, y1: c.y, x2: want.x, y2: want.y }).then(function (d) {
+        stickState.inflight = false;
+        if (d && d.ok) {
+          stickState.held = true; stickState.mode = 'hold'; stickState.at = want;
+        } else if (d && d.ok === false && d.reason !== 'no_accessibility' && d.reason !== 'network') {
+          // 旧版 APK 不认识 stick 动作：退回循环短 swipe 模拟按住摇杆
+          stickState.held = true; stickState.mode = 'fallback'; stickState.at = want;
+        } else {
+          stickState.held = false; stickState.mode = ''; stickState.at = null;
+          if (d && d.error) showToast('摇杆指令未生效：' + d.error, true);
+        }
+        pumpStick();
+      });
+      return;
+    }
+    if (stickState.mode === 'hold') {
+      stickState.inflight = true;
+      rawInput({ action: 'stickmove', x2: want.x, y2: want.y }).then(function (d) {
+        stickState.inflight = false;
+        if (d && d.ok) stickState.at = want;
+        else if (d && d.ok === false) { stickState.held = false; stickState.mode = ''; stickState.at = null; }
+        pumpStick();
+      });
+      return;
+    }
+    // fallback：更新目标，由 fallbackStep 循环发送 swipe
+    stickState.at = want;
+    if (!stickState.fbTimer) fallbackStep();
+  }
+  function fallbackStep() {
+    stickState.fbTimer = null;
+    if (stopped || !stickState.held || stickState.mode !== 'fallback') return;
+    var want = stickState.want;
+    if (!want) { pumpStick(); return; }
+    var c = genPt(GENSHIN_STICK.cx, GENSHIN_STICK.cy);
+    if (!c) return;
+    stickState.inflight = true;
+    rawInput({ action: 'swipe', x1: c.x, y1: c.y, x2: want.x, y2: want.y, duration: 360 }).then(function () {
+      stickState.inflight = false;
+      if (stopped || !stickState.held || stickState.mode !== 'fallback') return;
+      if (stickState.want) stickState.fbTimer = setTimeout(fallbackStep, 20);
+      else pumpStick();
+    });
+  }
+  function releaseStick() {
+    var d = stickState.dirs;
+    for (var k in d) d[k] = false;
+    stickUpdate();
+  }
+
+  // ---- 鼠标移动 = 转动视角（不按 Alt 时生效） ----
+  // 视角手指：在镜头区域按住一根手指（id="look"），鼠标移动就把它平滑移过去（holdmove），
+  // 始终不抬起。不再每次移动发一个新的 swipe 手指：新手指会取消上一个未完成手势，
+  // 进而连带取消正在按住的手指（摇杆/按键），表现为「转视角时跑动被打断」。
+  var LOOK_ID = 'look';
+  var LOOK_SCALE = 1.35;      // 鼠标位移 → 手指位移放大倍数
+  var LOOK_MAX_STEP = 180;    // 单次移动最大位移（画面像素）
+  function releaseLook() {
+    lookState.gen++;
+    if (lookState.timer) { clearTimeout(lookState.timer); lookState.timer = null; }
+    if (lookState.idleTimer) { clearTimeout(lookState.idleTimer); lookState.idleTimer = null; }
+    lookState.accX = 0; lookState.accY = 0;
+    lookState.busy = false;
+    if (!lookState.held) { lookState.pos = null; return; }
+    lookState.held = false; lookState.pos = null;
+    rawInput({ action: 'release', id: LOOK_ID });
+  }
+  // 旧版 APK 回退：按鼠标移动方向在手机画面上短 swipe
+  function lookFallbackSwipe(ax, ay, w, h, c) {
+    var dist = Math.hypot(ax, ay);
+    if (dist < 4) return;
+    var ux = ax / dist, uy = ay / dist;
+    var L = Math.max(16, Math.min(Math.min(260, w * 0.36), dist * LOOK_SCALE));
+    var x1 = Math.max(2, Math.min(w - 3, c.x - ux * L / 2)), y1 = Math.max(2, Math.min(h - 3, c.y - uy * L / 2));
+    var x2 = Math.max(2, Math.min(w - 3, c.x + ux * L / 2)), y2 = Math.max(2, Math.min(h - 3, c.y + uy * L / 2));
+    var sx = Math.round(x1), sy = Math.round(y1), ex = Math.round(x2), ey = Math.round(y2);
+    if (Math.hypot(ex - sx, ey - sy) < 6) return;
+    var dur = Math.max(70, Math.min(260, Math.round(L * 1.1)));
+    lookState.busy = true;
+    rawInput({ action: 'swipe', x1: sx, y1: sy, x2: ex, y2: ey, duration: dur }).then(function (d) {
+      lookState.busy = false;
+      if (d && d.ok === false && d.reason !== 'network') setInputStatus(false, '视角滑动未生效');
+      if ((lookState.accX || lookState.accY) && !lookState.timer) lookState.timer = setTimeout(flushLook, 25);
+    });
+  }
+  function flushLook() {
+    lookState.timer = null;
+    if (lookState.idleTimer) { clearTimeout(lookState.idleTimer); lookState.idleTimer = null; }
+    if (stopped || !genshinPresetOn() || altHeld) { lookState.accX = 0; lookState.accY = 0; releaseLook(); return; }
+    if (lookState.busy) { lookState.timer = setTimeout(flushLook, 20); return; }
+    var ax = lookState.accX, ay = lookState.accY;
+    lookState.accX = 0; lookState.accY = 0;
+    var w = natW() || 0, h = natH() || 0;
+    if (!w || !h) return;
+    var dist = Math.hypot(ax, ay);
+    if (dist < 3) return;
+    var c = genPt(GENSHIN_CAMERA.x, GENSHIN_CAMERA.y);
+    if (!c) return;
+    if (lookState.fallback) { lookFallbackSwipe(ax, ay, w, h, c); return; }
+    var dx = ax * LOOK_SCALE, dy = ay * LOOK_SCALE;
+    var m = Math.hypot(dx, dy);
+    if (m > LOOK_MAX_STEP) { dx = dx / m * LOOK_MAX_STEP; dy = dy / m * LOOK_MAX_STEP; }
+    var rx = Math.max(30, Math.round(w * 0.16)), ry = Math.max(24, Math.round(h * 0.22));
+    var gen = lookState.gen;
+    lookState.busy = true;
+    function done() {
+      if (gen !== lookState.gen) return; // 期间被 releaseLook 作废
+      lookState.busy = false;
+      if (lookState.accX || lookState.accY) {
+        if (!lookState.timer) lookState.timer = setTimeout(flushLook, 16);
+      } else {
+        // 鼠标停住一会儿就抬起视角手指（不转视角），下次移动再从镜头中心按下
+        if (lookState.idleTimer) clearTimeout(lookState.idleTimer);
+        lookState.idleTimer = setTimeout(function () { lookState.idleTimer = null; releaseLook(); }, 1200);
+      }
+    }
+    function fail() {
+      if (gen !== lookState.gen) return;
+      lookState.busy = false; lookState.held = false; lookState.pos = null;
+    }
+    function stepFrom(p) {
+      var nx = p.x + dx, ny = p.y + dy;
+      var tx = Math.round(Math.max(c.x - rx, Math.min(c.x + rx, nx)));
+      var ty = Math.round(Math.max(c.y - ry, Math.min(c.y + ry, ny)));
+      var clipped = Math.abs(tx - nx) > 0.5 || Math.abs(ty - ny) > 0.5;
+      return { x: tx, y: ty, clipped: clipped };
+    }
+    var press = lookState.held ? Promise.resolve({ ok: true }) : rawInput({ action: 'hold', id: LOOK_ID, x: c.x, y: c.y });
+    press.then(function (d) {
+      if (gen !== lookState.gen) return;
+      if (d && d.ok === false && d.reason !== 'no_accessibility' && d.reason !== 'network') {
+        // 旧版 APK 不认识 hold：退回短 swipe
+        lookState.fallback = true; lookState.busy = false; lookState.held = false; lookState.pos = null;
+        lookFallbackSwipe(ax, ay, w, h, c);
+        return;
+      }
+      if (d && d.ok === false) { fail(); return; }
+      lookState.held = true;
+      var p = lookState.pos || c;
+      var step = stepFrom(p);
+      if (!step.clipped) {
+        rawInput({ action: 'holdmove', id: LOOK_ID, x: step.x, y: step.y }).then(function (d2) {
+          if (gen !== lookState.gen) return;
+          if (d2 && d2.ok === false) {
+            if (d2.reason && d2.reason !== 'no_accessibility' && d2.reason !== 'network') {
+              // 旧版 APK 不认识 holdmove：抬起后改走 swipe 回退
+              rawInput({ action: 'release', id: LOOK_ID });
+              lookState.fallback = true; lookState.held = false; lookState.pos = null;
+              lookState.busy = false;
+              lookFallbackSwipe(ax, ay, w, h, c);
+              return;
+            }
+            fail(); return;
+          }
+          lookState.pos = { x: step.x, y: step.y };
+          done();
+        });
+        return;
+      }
+      // 手指快到镜头区域边缘：抬起 → 在中心重新按下 → 再移动（都是续接其它手指，不会打断按住）
+      rawInput({ action: 'release', id: LOOK_ID }).then(function () {
+        if (gen !== lookState.gen) return null;
+        lookState.held = false; lookState.pos = null;
+        return rawInput({ action: 'hold', id: LOOK_ID, x: c.x, y: c.y });
+      }).then(function (d2) {
+        if (gen !== lookState.gen) return;
+        if (!d2 || d2.ok === false) { fail(); return; }
+        lookState.held = true;
+        var s2 = stepFrom(c);
+        return rawInput({ action: 'holdmove', id: LOOK_ID, x: s2.x, y: s2.y }).then(function (d3) {
+          if (gen !== lookState.gen) return;
+          if (d3 && d3.ok === false) { fail(); return; }
+          lookState.pos = { x: s2.x, y: s2.y };
+          done();
+        });
+      });
+    });
+  }
+  function onLookMove(e) {
+    if (!genshinPresetOn() || stopped || !hasShot) { lookState.last = null; return; }
+    if (e.altKey) { altHeld = true; lookState.last = null; releaseLook(); return; }
+    altHeld = false;
+    var pt = point(e);
+    if (!lookState.last) { lookState.last = pt; return; }
+    var dx = pt.x - lookState.last.x, dy = pt.y - lookState.last.y;
+    lookState.last = pt;
+    if (!dx && !dy) return;
+    lookState.accX += dx; lookState.accY += dy;
+    if (!lookState.timer) lookState.timer = setTimeout(flushLook, 40);
+  }
+
+  function genshinPresetOn() { return !!presetOn && fkActive === 'genshin'; }
+  function setPreset(on, silent) {
+    var tab = fkTabById(fkActive);
+    if (on && !fixedKeyItems().length) {
+      showToast('「' + tab.name + '」预设暂未配置固定键位，无法启用', true);
+      return;
+    }
+    presetOn = !!on;
+    altHeld = false;
+    lookState.last = null; lookState.accX = 0; lookState.accY = 0;
+    if (lookState.timer) { clearTimeout(lookState.timer); lookState.timer = null; }
+    if (!presetOn) releaseAllHolds();
+    else releaseLook();
+    updateFkPresetUi();
+    if (!silent) {
+      if (presetOn) {
+        if (tab.id === 'genshin') showToast('原神预设已启用：WASD 摇杆跑动 · 鼠标移动转视角 · 左键普攻（按住 Alt 恢复鼠标正常操作）');
+        else showToast(tab.name + '预设已启用：电脑按下预设按键即可触发手机对应操作');
+      } else {
+        showToast(tab.name + '预设已停用');
+      }
+    }
+  }
+  window.setPreset = setPreset;
+  var btnPresetEl = document.getElementById('btnPreset');
+  if (btnPresetEl) btnPresetEl.addEventListener('click', function () { setPreset(!presetOn); });
+  window.addEventListener('keydown', function (e) {
+    if (e.key === 'Alt') {
+      altHeld = true;
+      lookState.last = null;
+      releaseLook();
+      if (genshinPresetOn()) { try { e.preventDefault(); } catch (err) {} }
+    }
+  }, true);
+  window.addEventListener('keyup', function (e) {
+    if (e.key === 'Alt') { altHeld = false; lookState.last = null; }
+  }, true);
+  window.addEventListener('blur', function () {
+    altHeld = false;
+    lookState.last = null;
+    releaseAllHolds();
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { altHeld = false; lookState.last = null; releaseAllHolds(); }
+  });
+  // 在窗口任意位置松开都要抬起手指（预设鼠标键 + 普通模式长按）
+  window.addEventListener('pointerup', function () {
+    if (mouseHold) mouseHoldEnd();
+    if (pointerPress) finishPointerPress(pointerPress, null);
+  });
+  window.addEventListener('pointercancel', function () {
+    if (mouseHold) mouseHoldEnd();
+    if (pointerPress) cancelPointerPress();
+  });
+  if (stageEl) {
+    stageEl.addEventListener('mousemove', onLookMove);
+    stageEl.addEventListener('mouseleave', function () { lookState.last = null; releaseLook(); });
+    stageEl.addEventListener('contextmenu', function (e) { if (genshinPresetOn()) e.preventDefault(); });
+  }
+
+  function point(e) {
+    var rect = shot.getBoundingClientRect();
+    var w = natW() || rect.width, h = natH() || rect.height;
+    if (!rect.width || !rect.height || !w || !h) return { x: 0, y: 0 };
+    return {
+      x: Math.max(0, Math.min(w - 1, Math.round((e.clientX - rect.left) / rect.width * w))),
+      y: Math.max(0, Math.min(h - 1, Math.round((e.clientY - rect.top) / rect.height * h)))
+    };
+  }
+  // ---------------- 鼠标左键长按 / 拖动（普通模式）：把长按真实传给手机 ----------------
+  // 按下后先等 120ms：期间松开=点击（tap），移动超过阈值=滑动（swipe）。
+  // 超过 120ms 仍未松开 → 发 hold（手机端手指按住不放），之后鼠标移动发 holdmove、松开发 release，
+  // 因此按住多久手机就按住多久（视频网站长按倍速、长按菜单等都能识别）。
+  // 旧版 APK 不认识 hold / 无障碍未开启时，松开后按按住时长与位移回退成 tap / longpress / swipe。
+  function flushPressMove(pr) {
+    if (pr.moveTimer) { clearTimeout(pr.moveTimer); pr.moveTimer = null; }
+    var p = pr.movePending;
+    pr.movePending = null;
+    if (!p || pr.holdResolved !== 'ok') return Promise.resolve();
+    if (Math.hypot(p.x - pr.lastX, p.y - pr.lastY) < 1) return Promise.resolve();
+    pr.lastX = p.x; pr.lastY = p.y;
+    return rawInput({ action: 'holdmove', id: pr.holdId, x: p.x, y: p.y });
+  }
+  function sendPressMove(pr) {
+    if (pr.moveTimer) return;
+    pr.moveTimer = setTimeout(function () {
+      pr.moveTimer = null;
+      if (stopped || !pr.movePending || pr.holdResolved !== 'ok') return;
+      flushPressMove(pr);
+    }, 35);
+  }
+  function startPressHold(pr) {
+    pr.started = true;
+    pr.holdResolved = 'pending';
+    rawInput({ action: 'hold', id: pr.holdId, x: pr.sx, y: pr.sy }).then(function (d) {
+      if (pr.holdResolved !== 'pending') return;
+      if (d && d.ok) {
+        pr.holdResolved = 'ok';
+        if (pr.released) sendPressRelease(pr);
+        else if (pr.movePending) sendPressMove(pr);
+      } else if (d && d.ok === false && d.reason !== 'network') {
+        // 旧版 APK 不认识 hold / 无障碍未开启：松开时回退
+        pr.holdResolved = 'fallback';
+        if (pr.released) sendPressRelease(pr);
+      } else {
+        pr.holdResolved = 'drop';
+      }
+    });
+  }
+  function fallbackPress(pr) {
+    if (pr.fallbackSent) return;
+    pr.fallbackSent = true;
+    var dist = Math.hypot(pr.lastX - pr.sx, pr.lastY - pr.sy);
+    var held = Date.now() - pr.at;
+    var p;
+    if (dist >= PRESS_TAP_MAX) {
+      p = postInput({ action: 'swipe', x1: pr.sx, y1: pr.sy, x2: pr.lastX, y2: pr.lastY, duration: Math.min(1200, Math.max(80, held)) });
+    } else if (held >= HOLD_LONG_FALLBACK_MS) {
+      p = postInput({ action: 'longpress', x: pr.sx, y: pr.sy });
+    } else {
+      p = postInput({ action: 'tap', x: pr.lastX, y: pr.lastY });
+    }
+    p.then(function (d) { flashPoint(pr.lastX, pr.lastY, !!(d && d.ok)); });
+  }
+  function sendPressRelease(pr) {
+    if (pr.releaseSent) return;
+    if (pr.holdResolved === 'pending') return; // 等 hold 返回后由 startPressHold 再调
+    if (pr.holdResolved === 'ok') {
+      pr.releaseSent = true;
+      flushPressMove(pr).then(function () {
+        return rawInput({ action: 'release', id: pr.holdId });
+      }).then(function (d) {
+        var ok = !(d && d.ok === false && d.reason !== 'network');
+        flashPoint(pr.lastX, pr.lastY, ok);
+        if (!ok) setInputStatus(false, '松开未生效');
+      });
+    } else if (pr.holdResolved === 'fallback') {
+      pr.releaseSent = true;
+      fallbackPress(pr);
+    }
+  }
+  function finishPointerPress(pr, endPt) {
+    if (!pr) return;
+    if (pr.timer) { clearTimeout(pr.timer); pr.timer = null; }
+    if (endPt) {
+      if (pr.started && pr.holdResolved === 'ok') {
+        if (Math.hypot(endPt.x - pr.lastX, endPt.y - pr.lastY) >= 2) pr.movePending = endPt;
+      } else {
+        pr.lastX = endPt.x; pr.lastY = endPt.y;
+      }
+    }
+    if (pr.moveTimer) { clearTimeout(pr.moveTimer); pr.moveTimer = null; }
+    pr.released = true;
+    if (pointerPress === pr) pointerPress = null;
+    var dist = Math.hypot(pr.lastX - pr.sx, pr.lastY - pr.sy);
+    var held = Date.now() - pr.at;
+    if (!pr.started) {
+      if (dist < PRESS_TAP_MAX) {
+        postInput({ action: 'tap', x: pr.lastX, y: pr.lastY }).then(function (d) { flashPoint(pr.lastX, pr.lastY, !!(d && d.ok)); });
+      } else {
+        postInput({ action: 'swipe', x1: pr.sx, y1: pr.sy, x2: pr.lastX, y2: pr.lastY, duration: Math.min(1200, Math.max(80, held)) })
+          .then(function (d) { flashPoint((pr.sx + pr.lastX) / 2, (pr.sy + pr.lastY) / 2, !!(d && d.ok)); });
+      }
+      return;
+    }
+    sendPressRelease(pr);
+  }
+  function cancelPointerPress() {
+    var pr = pointerPress;
+    if (!pr) return;
+    pointerPress = null;
+    if (pr.timer) { clearTimeout(pr.timer); pr.timer = null; }
+    if (pr.moveTimer) { clearTimeout(pr.moveTimer); pr.moveTimer = null; }
+    pr.movePending = null;
+    if (!pr.started) return; // 还没进入长按：直接取消，不触发点击
+    pr.released = true;
+    sendPressRelease(pr);
+  }
+  shot.addEventListener('pointerdown', function (e) {
+    if (stopped) return;
+    if (genshinPresetOn()) {
+      altHeld = !!e.altKey;
+      if (!e.altKey) {
+        // 未按 Alt：左键 = 按住预设「鼠标左键」（普攻，短按=普攻、长按=蓄力）；右键 = 按住预设「shift 或鼠标右键」（冲刺/闪避）
+        e.preventDefault();
+        try { shot.setPointerCapture(e.pointerId); } catch (err) {}
+        if (e.button === 0) mouseHoldStart('m:left', GENSHIN_ATTACK.x, GENSHIN_ATTACK.y);
+        else if (e.button === 2) mouseHoldStart('m:right', GENSHIN_SPRINT.x, GENSHIN_SPRINT.y);
+        return;
+      }
+    }
+    if (typeof e.button === 'number' && e.button !== 0) return; // 只响应左键 / 触摸
+    e.preventDefault();
+    try { shot.setPointerCapture(e.pointerId); } catch (err) {}
+    if (pointerPress) cancelPointerPress();
+    var pt = point(e);
+    var pr = {
+      pointerId: e.pointerId,
+      sx: pt.x, sy: pt.y, lastX: pt.x, lastY: pt.y, at: Date.now(),
+      holdId: 'm:touch:' + (++pressSeq),
+      started: false, holdResolved: '', released: false,
+      movePending: null, moveTimer: null, timer: null,
+      fallbackSent: false, releaseSent: false
+    };
+    pointerPress = pr;
+    pr.timer = setTimeout(function () {
+      pr.timer = null;
+      if (stopped || pointerPress !== pr || pr.released || !hasShot) return;
+      if (Math.hypot(pr.lastX - pr.sx, pr.lastY - pr.sy) >= PRESS_TAP_MAX) return;
+      startPressHold(pr);
+    }, PRESS_HOLD_DELAY);
+  });
+  shot.addEventListener('pointermove', function (e) {
+    var pr = pointerPress;
+    if (!pr || stopped) return;
+    if (typeof pr.pointerId === 'number' && e.pointerId !== pr.pointerId) return;
+    var pt = point(e);
+    if (!pr.started) {
+      pr.lastX = pt.x; pr.lastY = pt.y;
+      if (pr.timer && Math.hypot(pt.x - pr.sx, pt.y - pr.sy) >= PRESS_TAP_MAX) {
+        clearTimeout(pr.timer); pr.timer = null;
+      }
+      return;
+    }
+    pr.movePending = pt;
+    if (pr.holdResolved === 'ok') sendPressMove(pr);
+  });
+  shot.addEventListener('pointerup', function (e) {
+    var pr = pointerPress;
+    if (!pr || stopped) return;
+    if (typeof pr.pointerId === 'number' && e.pointerId !== pr.pointerId) return;
+    finishPointerPress(pr, point(e));
+  });
+  shot.addEventListener('pointercancel', function (e) {
+    var pr = pointerPress;
+    if (!pr) return;
+    if (typeof pr.pointerId === 'number' && e.pointerId !== pr.pointerId) return;
+    cancelPointerPress();
+  });
+
+  // ---------------- 页面缩放控件（点按 ±10%，长按连续调整；重置回 100%） ----------------
+  function bindZoomButton(id, delta) {
+    var btn = document.getElementById(id);
+    if (!btn) return;
+    var holdDelay = null, holdRepeat = null, holding = false, repeatN = 0;
+    function clearHold() {
+      if (holdDelay) { clearTimeout(holdDelay); holdDelay = null; }
+      if (holdRepeat) { clearInterval(holdRepeat); holdRepeat = null; }
+      holding = false;
+      repeatN = 0;
+    }
+    function apply() { setZoom(zoomPct + delta, true); }
+    btn.addEventListener('pointerdown', function (e) {
+      if (typeof e.button === 'number' && e.button !== 0) return;
+      e.preventDefault();
+      try { btn.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      clearHold();
+      holding = true;
+      apply(); // 点按：按下立即生效一次
+      holdDelay = setTimeout(function () {
+        holdDelay = null;
+        if (!holding) return;
+        apply(); // 长按：延迟后先走一步，再连续重复
+        holdRepeat = setInterval(function () {
+          if (!holding) return;
+          apply();
+          repeatN++;
+          if (repeatN === 6) {
+            // 连续长按后加速（110ms → 55ms 一步）
+            clearInterval(holdRepeat);
+            holdRepeat = setInterval(function () { if (holding) apply(); }, 55);
+          }
+        }, 110);
+      }, 420);
+    });
+    btn.addEventListener('pointerup', clearHold);
+    btn.addEventListener('pointercancel', clearHold);
+    btn.addEventListener('lostpointercapture', clearHold);
+    btn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  }
+  bindZoomButton('btnZoomIn', ZOOM_STEP);
+  bindZoomButton('btnZoomOut', -ZOOM_STEP);
+  var btnZoomReset = document.getElementById('btnZoomReset');
+  if (btnZoomReset) {
+    btnZoomReset.addEventListener('click', function () {
+      panX = 0; panY = 0;
+      if (zoomPct === 100) { layoutShot(); updateZoomUi(); return; }
+      setZoom(100, false);
+    });
+  }
+  updateZoomUi();
+
+  // ---------------- 画面设置（帧率 / 画质）与自适应布局 ----------------
+  window.addEventListener('resize', layoutShot);
+  if (typeof ResizeObserver !== 'undefined' && stageEl) {
+    try { new ResizeObserver(layoutShot).observe(stageEl); } catch (e) { /* ignore */ }
+  }
+  var selFps = document.getElementById('selFps');
+  if (selFps) {
+    selFps.value = String(frameFpsTarget);
+    selFps.addEventListener('change', function () {
+      var v = Math.round(Number(selFps.value) || FRAME_FPS);
+      frameFpsTarget = FPS_OPTIONS.indexOf(v) >= 0 ? v : FRAME_FPS;
+      selFps.value = String(frameFpsTarget);
+      try { localStorage.setItem('ff_stream_fps2', String(frameFpsTarget)); } catch (e) { /* ignore */ }
+      if (!frameLoading) scheduleFrame(0);
+      var t = selFps.options[selFps.selectedIndex] ? selFps.options[selFps.selectedIndex].textContent : '';
+      showToast('帧率已切换：' + t);
+    });
+  }
+  var selQuality = document.getElementById('selQuality');
+  if (selQuality) {
+    var qKey = streamQuality.max + ',' + streamQuality.q;
+    var qOk = false;
+    for (var qi = 0; qi < selQuality.options.length; qi++) {
+      if (selQuality.options[qi].value === qKey) qOk = true;
+    }
+    if (!qOk) streamQuality = { max: 720, q: 62 };
+    selQuality.value = qOk ? qKey : '720,62';
+    selQuality.addEventListener('change', function () {
+      var p = String(selQuality.value || '720,62').split(',');
+      streamQuality = {
+        max: Math.max(360, Math.min(3000, Math.round(Number(p[0]) || 720))),
+        q: Math.max(30, Math.min(95, Math.round(Number(p[1]) || 62)))
+      };
+      try { localStorage.setItem('ff_stream_quality', streamQuality.max + ',' + streamQuality.q); } catch (e) { /* ignore */ }
+      if (!frameLoading) scheduleFrame(0);
+      var t = selQuality.options[selQuality.selectedIndex] ? selQuality.options[selQuality.selectedIndex].textContent : '';
+      showToast('画质已切换：' + t + '（手机端重新采集，约 1~2 秒生效）');
+    });
+  }
+
+  // ---------------- 手机声音 → 电脑播放 ----------------
+  // 手机端 /audio.pcm 以 HTTP chunked 持续推送 PCM（48kHz 立体声 16bit 小端），这里用 WebAudio 边收边播。
+  // 勾选时带 mute=1：手机端把媒体音量静音（声音只在电脑播放）；取消勾选或关闭页面后手机自动恢复音量。
+  var AUDIO_RATE = 48000, AUDIO_CH = 2;
+  var audioState = { on: true, ctx: null, gain: null, abort: null, nextTime: 0, sources: [],
+    leftover: null, chunks: 0, retryTimer: null, started: false, fatal: false };
+  try {
+    if (localStorage.getItem('ff_audio_on') === '0') audioState.on = false;
+  } catch (e) { /* ignore */ }
+  var chkAudio = document.getElementById('chkAudio');
+  var audioHintEl = document.getElementById('audioHint');
+
+  function setAudioHint(txt, bad) {
+    if (!audioHintEl) return;
+    audioHintEl.textContent = txt || '';
+    audioHintEl.style.color = bad ? '#ff8a8a' : '';
+  }
+  function audioCanPlay() {
+    return (typeof window.AudioContext !== 'undefined' || typeof window.webkitAudioContext !== 'undefined')
+      && typeof fetch !== 'undefined' && !!window.ReadableStream;
+  }
+  function ensureAudioCtx() {
+    if (audioState.ctx) return audioState.ctx;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    var ctx = null;
+    try { ctx = new AC({ sampleRate: AUDIO_RATE }); } catch (e) { ctx = null; }
+    if (!ctx) { try { ctx = new AC(); } catch (e) { ctx = null; } }
+    if (!ctx) return null;
+    audioState.ctx = ctx;
+    try {
+      audioState.gain = ctx.createGain();
+      audioState.gain.gain.value = 1;
+      audioState.gain.connect(ctx.destination);
+    } catch (e) { audioState.gain = null; }
+    return ctx;
+  }
+  function resumeAudioCtx() {
+    var ctx = audioState.ctx;
+    if (!ctx) return;
+    if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+      ctx.resume().then(function () {
+        if (audioState.on && ctx.state === 'running' && audioState.chunks > 0) {
+          setAudioHint('声音：正在电脑播放手机声音（48kHz 立体声）');
+        }
+      }).catch(function () {});
+    }
+  }
+  function stopAudioStream() {
+    audioState.started = false;
+    if (audioState.retryTimer) { clearTimeout(audioState.retryTimer); audioState.retryTimer = null; }
+    if (audioState.abort) { try { audioState.abort.abort(); } catch (e) {} audioState.abort = null; }
+    audioState.leftover = null;
+    audioState.chunks = 0;
+    audioState.nextTime = 0;
+    var list = audioState.sources || [];
+    for (var i = 0; i < list.length; i++) { try { list[i].stop(); } catch (e) {} }
+    audioState.sources = [];
+  }
+  function stopAudio(msg) {
+    stopAudioStream();
+    setAudioHint(msg || '声音：已关闭（手机恢复外放）');
+  }
+  function scheduleAudioRetry(delay, msg) {
+    if (stopped || !audioState.on) return;
+    setAudioHint(msg, true);
+    if (audioState.retryTimer) return;
+    audioState.retryTimer = setTimeout(function () {
+      audioState.retryTimer = null;
+      if (audioState.on && !stopped && !audioState.fatal) startAudio();
+    }, delay);
+  }
+  function startAudio() {
+    if (stopped || !audioState.on || audioState.started || audioState.fatal) return;
+    if (!audioCanPlay()) {
+      audioState.fatal = true;
+      setAudioHint('声音：当前浏览器不支持音频播放（请使用新版 Chrome / Edge 或客户端）', true);
+      return;
+    }
+    var ctx = ensureAudioCtx();
+    if (!ctx) { setAudioHint('声音：无法初始化音频输出', true); return; }
+    audioState.started = true;
+    audioState.chunks = 0;
+    audioState.leftover = null;
+    audioState.nextTime = 0;
+    resumeAudioCtx();
+    setAudioHint('声音：正在连接手机音频…');
+    var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    audioState.abort = ctrl;
+    fetch('/audio.pcm?' + qs + '&mute=' + (audioState.on ? '1' : '0') + '&t=' + Date.now(), {
+      cache: 'no-store', signal: ctrl ? ctrl.signal : undefined
+    }).then(function (r) {
+      var ct = (r.headers.get('content-type') || '').toLowerCase();
+      if (!r.ok || ct.indexOf('json') >= 0) {
+        return r.json().catch(function () { return {}; }).then(function (d) {
+          var e = new Error((d && d.error) || ('音频流不可用（' + r.status + '）'));
+          e.fatal = true;
+          throw e;
+        });
+      }
+      return r.body.getReader();
+    }).then(function (reader) {
+      if (!reader) return;
+      return pumpAudio(reader);
+    }).catch(function (err) {
+      audioState.started = false;
+      if (stopped || !audioState.on) return;
+      if (err && (err.name === 'AbortError' || err.name === 'TypeError' && !audioState.on)) return;
+      if (err && err.fatal) {
+        audioState.fatal = true;
+        setAudioHint('声音：' + err.message, true);
+        return;
+      }
+      scheduleAudioRetry(1500, '声音：连接中断，正在重连…');
+    });
+  }
+  function pumpAudio(reader) {
+    return reader.read().then(function (res) {
+      if (stopped || !audioState.on) { try { reader.cancel(); } catch (e) {} return; }
+      if (res.done) {
+        audioState.started = false;
+        scheduleAudioRetry(2000, '声音：手机端已停止推流，正在重连…');
+        return;
+      }
+      enqueuePcm(res.value);
+      return pumpAudio(reader);
+    });
+  }
+  function enqueuePcm(u8) {
+    var ctx = audioState.ctx;
+    if (!ctx || !u8 || !u8.length) return;
+    var bytes = u8;
+    if (audioState.leftover && audioState.leftover.length) {
+      bytes = new Uint8Array(audioState.leftover.length + u8.length);
+      bytes.set(audioState.leftover, 0);
+      bytes.set(u8, audioState.leftover.length);
+    }
+    var frameBytes = AUDIO_CH * 2;
+    var frames = Math.floor(bytes.length / frameBytes);
+    var used = frames * frameBytes;
+    audioState.leftover = used < bytes.length ? bytes.subarray(used) : null;
+    if (!frames) return;
+    var outRate = ctx.sampleRate || AUDIO_RATE;
+    var outFrames = outRate === AUDIO_RATE ? frames : Math.max(1, Math.round(frames * outRate / AUDIO_RATE));
+    var buf;
+    try { buf = ctx.createBuffer(AUDIO_CH, outFrames, outRate); } catch (e) { return; }
+    var i16 = new Int16Array(bytes.buffer, bytes.byteOffset, frames * AUDIO_CH);
+    for (var ch = 0; ch < AUDIO_CH; ch++) {
+      var data = buf.getChannelData(ch);
+      if (outRate === AUDIO_RATE) {
+        for (var i = 0; i < frames; i++) data[i] = i16[i * AUDIO_CH + ch] / 32768;
+      } else {
+        for (var o = 0; o < outFrames; o++) {
+          var pos = o * AUDIO_RATE / outRate;
+          var i0 = Math.floor(pos), i1 = Math.min(frames - 1, i0 + 1), fr = pos - i0;
+          var a = i16[i0 * AUDIO_CH + ch], b = i16[i1 * AUDIO_CH + ch];
+          data[o] = (a + (b - a) * fr) / 32768;
+        }
+      }
+    }
+    var now = ctx.currentTime;
+    if (!audioState.nextTime || audioState.nextTime < now + 0.015) {
+      audioState.nextTime = now + 0.09; // 起始 / 断流后留 90ms 抖动缓冲
+    } else if (audioState.nextTime > now + 0.9) {
+      var old = audioState.sources || [];
+      for (var k = 0; k < old.length; k++) { try { old[k].stop(); } catch (e) {} }
+      audioState.sources = [];
+      audioState.nextTime = now + 0.12;
+    }
+    try {
+      var src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(audioState.gain || ctx.destination);
+      src.onended = function () {
+        var idx = audioState.sources.indexOf(src);
+        if (idx >= 0) audioState.sources.splice(idx, 1);
+      };
+      src.start(audioState.nextTime);
+      audioState.sources.push(src);
+      audioState.nextTime += buf.duration;
+      audioState.chunks++;
+      if (audioState.chunks === 1 || audioState.chunks % 100 === 0) {
+        if (ctx.state === 'suspended') setAudioHint('声音：点击页面任意位置开启播放');
+        else setAudioHint('声音：正在电脑播放手机声音（48kHz 立体声）');
+      }
+    } catch (e) { /* ignore */ }
+  }
+  // 浏览器自动播放策略：首次点击/按键时恢复 AudioContext
+  function audioGestureResume() {
+    resumeAudioCtx();
+    if (audioState.on && !stopped && !audioState.started && !audioState.fatal) startAudio();
+  }
+  document.addEventListener('pointerdown', audioGestureResume, true);
+  document.addEventListener('keydown', audioGestureResume, true);
+  if (chkAudio) {
+    chkAudio.checked = !!audioState.on;
+    chkAudio.addEventListener('change', function () {
+      audioState.on = !!chkAudio.checked;
+      audioState.fatal = false;
+      try { localStorage.setItem('ff_audio_on', audioState.on ? '1' : '0'); } catch (e) { /* ignore */ }
+      if (audioState.on) startAudio();
+      else stopAudio();
+    });
+  }
+  window.addEventListener('pagehide', function () { stopAudioStream(); });
+  window.addEventListener('beforeunload', function () { stopAudioStream(); });
+  if (audioState.on) setTimeout(startAudio, 300);
+
+  ping();
+  pollControllers();
+  setInterval(ping, 3000);
+  setInterval(pollControllers, 2500);
+  scheduleFrame(0);
+})();
+</script>
+</body>
+</html>
