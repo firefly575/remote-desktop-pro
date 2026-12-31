@@ -9,6 +9,8 @@ import android.content.pm.ResolveInfo;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.net.DhcpInfo;
+import android.net.wifi.WifiManager;
 import android.provider.Settings;
 import android.util.Log;
 import android.widget.Toast;
@@ -82,12 +84,16 @@ public final class RemoteAgent {
     private final ConcurrentHashMap<String, JSONObject> hubBeacons = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, JSONObject> hubScanPeers = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, JSONObject> hubPeers = new ConcurrentHashMap<>();
+    // 电脑端信标携带的 Tailscale 全部节点 IP（手机无法直接执行 tailscale status，借助同一网络内电脑的 Tailscale 节点列表继续探测）
+    private final ConcurrentHashMap<String, Long> hubTailscaleCandidates = new ConcurrentHashMap<>();
+    private WifiManager.MulticastLock hubMulticastLock;
     private volatile long hubRefreshingAt = 0;
     private volatile boolean hubLanScanning = false;
     private volatile long hubLanScanAt = 0;
     private static final long HUB_LAN_SCAN_INTERVAL_MS = 15000;
     private static final long HUB_LAN_SCAN_TTL_MS = 45000;
-    private static final int HUB_LAN_SCAN_CONCURRENCY = 48;
+    private static final int HUB_LAN_SCAN_CONCURRENCY = 64;
+    private static final int HUB_LAN_PROBE_TIMEOUT_MS = 550;
 
     // ---- 公网查找服务（与 PC 端 remote.publicServer 同一套协议）----
     private static final String PREF_PUBLIC_SERVER = "public_server";
@@ -180,6 +186,17 @@ public final class RemoteAgent {
 
     public void start() {
         if (!running.compareAndSet(false, true)) return;
+        // Wi-Fi 省电模式会丢弃 UDP 广播信标，持有 MulticastLock 才能在部分手机上稳定收到电脑/其它手机的信标
+        try {
+            if (hubMulticastLock == null) {
+                WifiManager wm = (WifiManager) app.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+                if (wm != null) {
+                    hubMulticastLock = wm.createMulticastLock("firefly-hub-discovery");
+                    hubMulticastLock.setReferenceCounted(false);
+                    hubMulticastLock.acquire();
+                }
+            }
+        } catch (Throwable ignored) { }
         Thread accept = new Thread(this::acceptLoop, "ff-agent-http");
         accept.setDaemon(true);
         accept.start();
@@ -202,10 +219,10 @@ public final class RemoteAgent {
 
     public void stop() {
         running.set(false);
-        try {
-            if (server != null) server.close();
-        } catch (Throwable ignored) { }
+        try { if (server != null) server.close(); } catch (Throwable ignored) { }
         server = null;
+        try { if (hubMulticastLock != null && hubMulticastLock.isHeld()) hubMulticastLock.release(); } catch (Throwable ignored) { }
+        hubMulticastLock = null;
         hubPublicCloseTunnel();
     }
 
@@ -1286,6 +1303,16 @@ public final class RemoteAgent {
                     b.put("agentPort", o.optInt("agentPort", PORT));
                     b.put("at", System.currentTimeMillis());
                     hubBeacons.put(id + "|" + ip, b);
+                    JSONArray tsIps = o.optJSONArray("tailscaleIps");
+                    if (tsIps != null) {
+                        long tnow = System.currentTimeMillis();
+                        for (int i = 0; i < tsIps.length() && i < 128; i++) {
+                            String tip = tsIps.optString(i, "");
+                            if (tip.isEmpty() || !tip.startsWith("100.") || !isTailscaleRange(tip)) continue;
+                            if (ips(true).contains(tip)) continue;
+                            hubTailscaleCandidates.put(tip, tnow);
+                        }
+                    }
                 } catch (Throwable ignored) { }
             }
         } catch (Throwable ignored) {
@@ -1297,7 +1324,7 @@ public final class RemoteAgent {
     private void hubRefreshLoop() {
         while (running.get()) {
             try { refreshHubDevices(); } catch (Throwable ignored) { }
-            try { Thread.sleep(3000); } catch (InterruptedException e) { break; }
+            try { Thread.sleep(1500); } catch (InterruptedException e) { break; }
         }
     }
 
@@ -1305,13 +1332,27 @@ public final class RemoteAgent {
     private void hubLanScanLoop() {
         while (running.get()) {
             try { hubLanScanOnce(false); } catch (Throwable ignored) { }
-            try { Thread.sleep(4000); } catch (InterruptedException e) { break; }
+            try { Thread.sleep(2500); } catch (InterruptedException e) { break; }
         }
     }
 
+    private static void addSlash24Targets(Set<String> set, String ip, String selfIp) {
+        try {
+            if (ip == null || !ip.matches("\\d+\\.\\d+\\.\\d+\\.\\d+")) return;
+            String[] parts = ip.split("\\.");
+            if (parts.length != 4) return;
+            String prefix = parts[0] + "." + parts[1] + "." + parts[2] + ".";
+            for (int h = 1; h <= 254; h++) {
+                String cand = prefix + h;
+                if (!cand.equals(selfIp) && !cand.equals(ip)) set.add(cand);
+            }
+        } catch (Throwable ignored) { }
+    }
+
     /** 本机所在的局域网 /24 主机地址（跳过蜂窝 / VPN / Tailscale 网卡，只扫 Wi-Fi / 以太网） */
-    private static List<String> hubLanScanTargets() {
+    private List<String> hubLanScanTargets() {
         Set<String> set = new LinkedHashSet<>();
+        Set<String> selfIps = new HashSet<>();
         try {
             Enumeration<NetworkInterface> ifs = NetworkInterface.getNetworkInterfaces();
             while (ifs != null && ifs.hasMoreElements()) {
@@ -1327,16 +1368,31 @@ public final class RemoteAgent {
                     String ip = addr.getHostAddress();
                     if (ip == null || ip.startsWith("169.254.")) continue;
                     if (ip.startsWith("100.") && isTailscaleRange(ip)) continue;
-                    String[] parts = ip.split("\\.");
-                    if (parts.length != 4) continue;
-                    String prefix = parts[0] + "." + parts[1] + "." + parts[2] + ".";
-                    for (int h = 1; h <= 254; h++) {
-                        String cand = prefix + h;
-                        if (!cand.equals(ip)) set.add(cand);
-                    }
+                    selfIps.add(ip);
+                    addSlash24Targets(set, ip, ip);
                 }
             }
         } catch (Throwable ignored) { }
+        // 极端情况下某些系统不返回 wlan0 地址：用 Wi-Fi DHCP 信息里的本机 IP / 网关补出 /24 网段
+        if (set.isEmpty()) {
+            try {
+                WifiManager wm = (WifiManager) app.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+                DhcpInfo di = wm != null ? wm.getDhcpInfo() : null;
+                if (di != null) {
+                    String selfIp = di.ipAddress != 0
+                            ? String.format(Locale.US, "%d.%d.%d.%d", di.ipAddress & 0xff, (di.ipAddress >> 8) & 0xff,
+                                    (di.ipAddress >> 16) & 0xff, (di.ipAddress >> 24) & 0xff)
+                            : "";
+                    if (!selfIp.isEmpty()) selfIps.add(selfIp);
+                    if (di.gateway != 0) {
+                        String gw = String.format(Locale.US, "%d.%d.%d.%d", di.gateway & 0xff, (di.gateway >> 8) & 0xff,
+                                (di.gateway >> 16) & 0xff, (di.gateway >> 24) & 0xff);
+                        addSlash24Targets(set, gw, selfIp);
+                    }
+                    if (!selfIp.isEmpty()) addSlash24Targets(set, selfIp, selfIp);
+                }
+            } catch (Throwable ignored) { }
+        }
         return new ArrayList<>(set);
     }
 
@@ -1352,10 +1408,17 @@ public final class RemoteAgent {
         hubLanScanning = true;
         ExecutorService scanPool = null;
         try {
-            List<String> targets = hubLanScanTargets();
+            Set<String> targetSet = new LinkedHashSet<>(hubLanScanTargets());
+            long tnow = System.currentTimeMillis();
+            // 合并电脑端信标带来的 Tailscale 节点 IP（保留 60 秒），逐个验证是否运行本软件
+            for (Map.Entry<String, Long> ce : hubTailscaleCandidates.entrySet()) {
+                long at = ce.getValue() == null ? 0 : ce.getValue();
+                if (tnow - at > 60000) { hubTailscaleCandidates.remove(ce.getKey()); continue; }
+                if (ce.getKey() != null && !ce.getKey().isEmpty()) targetSet.add(ce.getKey());
+            }
+            List<String> targets = new ArrayList<>(targetSet);
             if (targets.isEmpty()) return;
             Set<String> known = new HashSet<>();
-            long tnow = System.currentTimeMillis();
             for (JSONObject b : hubBeacons.values()) {
                 String ip = b == null ? "" : b.optString("ip", "");
                 if (!ip.isEmpty() && tnow - b.optLong("at", 0) <= 12000) known.add(ip);
@@ -1368,6 +1431,7 @@ public final class RemoteAgent {
                 if (d == null) continue;
                 JSONArray reach = d.optJSONArray("reachable_ips");
                 JSONArray lan = d.optJSONArray("lan_ips");
+                JSONArray ts = d.optJSONArray("tailscale_ips");
                 for (int i = 0; reach != null && i < reach.length(); i++) {
                     String ip = reach.optString(i, "");
                     if (!ip.isEmpty()) known.add(ip);
@@ -1376,11 +1440,15 @@ public final class RemoteAgent {
                     String ip = lan.optString(i, "");
                     if (!ip.isEmpty()) known.add(ip);
                 }
+                for (int i = 0; ts != null && i < ts.length(); i++) {
+                    String ip = ts.optString(i, "");
+                    if (!ip.isEmpty()) known.add(ip);
+                }
             }
             List<String> pending = new ArrayList<>();
             for (String ip : targets) if (!known.contains(ip)) pending.add(ip);
             if (pending.isEmpty()) return;
-            Log.i("FireflyAgent", "LAN scan: probing " + pending.size() + " hosts on local subnet");
+            Log.i("FireflyAgent", "LAN/Tailscale scan: probing " + pending.size() + " hosts");
             final String myToken = token();
             scanPool = Executors.newFixedThreadPool(Math.min(HUB_LAN_SCAN_CONCURRENCY, pending.size()));
             final ExecutorService ex = scanPool;
@@ -1390,7 +1458,7 @@ public final class RemoteAgent {
                     try { probeLanHost(ip, myToken); } catch (Throwable ignored) { } finally { latch.countDown(); }
                 });
             }
-            try { latch.await(14, TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
+            try { latch.await(18, TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
             long cutoff = System.currentTimeMillis() - HUB_LAN_SCAN_TTL_MS;
             for (Map.Entry<String, JSONObject> e : hubScanPeers.entrySet()) {
                 JSONObject b = e.getValue();
@@ -1403,16 +1471,34 @@ public final class RemoteAgent {
         }
     }
 
-    private void probeLanHost(String ip, String token) {
+    private void probeLanHost(final String ip, final String token) {
         if (!running.get()) return;
-        int pcPort = 0;
-        for (int port : new int[]{18768, 8765}) {
-            if (!running.get()) return;
-            JSONObject info = httpJson("http://" + ip + ":" + port + "/api/remote/info", "GET", null, token, 350);
+        final JSONObject[] results = new JSONObject[3];
+        final CountDownLatch latch = new CountDownLatch(3);
+        final int[] pcPorts = new int[]{18768, 8765};
+        for (int i = 0; i < 2; i++) {
+            final int idx = i;
+            final int port = pcPorts[i];
+            try {
+                pool.execute(() -> {
+                    try { results[idx] = httpJson("http://" + ip + ":" + port + "/api/remote/info", "GET", null, token, HUB_LAN_PROBE_TIMEOUT_MS); }
+                    catch (Throwable ignored) { } finally { latch.countDown(); }
+                });
+            } catch (Throwable t) { latch.countDown(); }
+        }
+        try {
+            pool.execute(() -> {
+                try { results[2] = httpJson("http://" + ip + ":" + PORT + "/api/device", "GET", null, null, HUB_LAN_PROBE_TIMEOUT_MS); }
+                catch (Throwable ignored) { } finally { latch.countDown(); }
+            });
+        } catch (Throwable t) { latch.countDown(); }
+        try { latch.await(HUB_LAN_PROBE_TIMEOUT_MS + 250, TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) { }
+        for (int i = 0; i < 2; i++) {
+            JSONObject info = results[i];
+            int port = pcPorts[i];
             if (info != null && "pc".equals(info.optString("kind")) && info.optString("id", "").length() > 0) {
-                pcPort = port;
-                JSONObject b = new JSONObject();
                 try {
+                    JSONObject b = new JSONObject();
                     b.put("id", info.optString("id"));
                     b.put("name", info.optString("name", "电脑端"));
                     b.put("kind", "pc");
@@ -1422,11 +1508,10 @@ public final class RemoteAgent {
                     b.put("at", System.currentTimeMillis());
                     hubScanPeers.put(info.optString("id") + "|" + ip, b);
                 } catch (Throwable ignored) { }
-                break;
+                return;
             }
         }
-        if (pcPort > 0) return;
-        JSONObject dv = httpJson("http://" + ip + ":" + PORT + "/api/device", "GET", null, null, 350);
+        JSONObject dv = results[2];
         if (dv != null && dv.optString("id", "").length() > 0 && !"pc".equals(dv.optString("kind"))) {
             try {
                 JSONObject b = new JSONObject();

@@ -1223,25 +1223,26 @@
     setTimeout(loadDeviceStatus, 3000);
   });
 
-  // 刷新按钮：主动触发一次内网扫描（不依赖 Tailscale），最多轮询约 5 秒等待扫描结果合并进设备列表
+  // 刷新按钮：主动触发一次内网 / Tailscale 扫描（不依赖 Tailscale 本地命令行），最多轮询约 12 秒等待扫描结果合并进设备列表
   $('btnRefreshDev').addEventListener('click', function () {
     var b = this;
     b.disabled = true;
+    b.textContent = '正在搜索…';
     refreshNow()
       .then(function () {
         return new Promise(function (resolve) {
           var t0 = Date.now();
           var tick = function () {
             loadOverview(true).then(function () {
-              if (Date.now() - t0 > 5200) { resolve(); return; }
-              setTimeout(tick, 800);
+              if (Date.now() - t0 > 12000) { resolve(); return; }
+              setTimeout(tick, 700);
             }).catch(function () { resolve(); });
           };
           setTimeout(tick, 500);
         });
       })
-      .then(function () { b.disabled = false; toast('已刷新在线设备'); })
-      .catch(function () { b.disabled = false; });
+      .then(function () { b.disabled = false; b.textContent = '刷新设备'; toast('已刷新在线设备'); })
+      .catch(function () { b.disabled = false; b.textContent = '刷新设备'; });
   });
 
   // ---------------- 自动进入电脑玩家页（与参考项目 Android 壳一致） ----------------

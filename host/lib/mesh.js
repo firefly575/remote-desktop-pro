@@ -265,12 +265,51 @@ function runCmd(file, args, timeout = 4000) {
   return new Promise((resolve) => {
     try {
       execFile(file, args, { timeout, windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => {
-        resolve({ ok: !err, stdout: String(stdout || ''), error: err ? err.message : '' });
+        resolve({ ok: !err, stdout: String(stdout || ''), error: err ? err.message : '', code: err ? String(err.code || '') : '', killed: !!(err && err.killed) });
       });
     } catch (err) {
       resolve({ ok: false, stdout: '', error: err.message });
     }
   });
+}
+
+// Tailscale 命令行：安装到 Windows 后不一定在当前进程的 PATH 中（尤其是打包后的客户端），
+// 依次尝试 PATH 与各平台常见安装位置，确保能读取“当前使用这一方”的 Tailscale 节点列表。
+let tailscaleCliCache = '';
+async function runTailscale(args, timeout = 4500) {
+  const candidates = [];
+  if (tailscaleCliCache) candidates.push(tailscaleCliCache);
+  if (process.env.TAILSCALE_CLI) candidates.push(process.env.TAILSCALE_CLI);
+  candidates.push('tailscale');
+  if (process.platform === 'win32') {
+    const pf = process.env.ProgramFiles || 'C:\\Program Files';
+    const pf86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
+    const local = process.env.LOCALAPPDATA || '';
+    candidates.push(path.join(pf, 'Tailscale', 'tailscale.exe'));
+    candidates.push(path.join(pf86, 'Tailscale', 'tailscale.exe'));
+    if (local) candidates.push(path.join(local, 'Tailscale', 'tailscale.exe'));
+  } else if (process.platform === 'darwin') {
+    candidates.push('/Applications/Tailscale.app/Contents/MacOS/Tailscale');
+    candidates.push('/usr/local/bin/tailscale');
+  } else {
+    candidates.push('/usr/bin/tailscale', '/usr/local/bin/tailscale');
+  }
+  const seen = new Set();
+  let last = { ok: false, stdout: '', error: '' };
+  for (const file of candidates) {
+    if (!file || seen.has(file)) continue;
+    seen.add(file);
+    const res = await runCmd(file, args, timeout);
+    if (res.ok && res.stdout) {
+      tailscaleCliCache = file;
+      return res;
+    }
+    last = res;
+    // 命令本身存在但执行失败（未登录 / 超时等）时不再尝试其它路径，避免重复等待；
+    // 只有 PATH 中找不到该命令（ENOENT）才继续尝试绝对路径。
+    if (res.killed || (res.code && res.code !== 'ENOENT')) return res;
+  }
+  return last;
 }
 
 // ---------------------------------------------------------------- UDP 信标
@@ -318,6 +357,17 @@ function sendBeacon() {
   if (!beaconSock || !identity) return;
   try {
     const r = cfgRemote();
+    // 把“本机这一方正在运行的 Tailscale”看到的全部节点 IP 一并带给接收方：
+    // 手机端无法直接执行 tailscale status，但收到电脑信标后可以继续探测这些 IP 上是否运行本软件。
+    const tailscaleIps = [];
+    try {
+      const ts = tsCache && tsCache.data;
+      for (const p of (ts && Array.isArray(ts.peers) ? ts.peers : [])) {
+        for (const ip of p.ips || []) {
+          if (/^\d+\.\d+\.\d+\.\d+$/.test(ip) && !tailscaleIps.includes(ip)) tailscaleIps.push(ip);
+        }
+      }
+    } catch (_) { /* ignore */ }
     const payload = JSON.stringify({
       t: 'cp-beacon',
       id: identity.id,
@@ -327,6 +377,7 @@ function sendBeacon() {
       agentPort: r.agentPort,
       ver: '2.0.0',
       ts: Date.now(),
+      tailscaleIps: tailscaleIps.slice(0, 128),
     });
     beaconBuf = Buffer.from(payload, 'utf8');
     const targets = new Set(['255.255.255.255']);
@@ -374,24 +425,31 @@ function sendBeacon() {
 function tailscaleStatus(force) {
   const now = Date.now();
   if (!force && tsCache.data && now - tsCache.at < 15000) return Promise.resolve(tsCache.data);
-  return runCmd('tailscale', ['status', '--json'], 4500).then((res) => {
-    let data = { self: null, peers: [] };
+  return runTailscale(['status', '--json'], 4500).then((res) => {
+    let data = { self: null, peers: [], peerIps: [], backendState: '' };
     if (res.ok && res.stdout) {
       try {
         const raw = JSON.parse(res.stdout);
         const mapPeer = (p) => ({
           name: String(p.HostName || p.DNSName || '').split('.')[0] || '设备',
           os: String(p.OS || ''),
-          ips: Array.isArray(p.TailscaleIPs) ? p.TailscaleIPs.filter((x) => /^\d+\.\d+\.\d+\.\d+$/.test(x)) : [],
+          // 收集 Tailscale 返回的全部 IPv4 地址；是否运行本软件不依赖 Tailscale 的在线标记，
+          // 后面会逐个 IP 实际探测本软件接口来确认。
+          ips: Array.isArray(p.TailscaleIPs)
+            ? Array.from(new Set(p.TailscaleIPs.filter((x) => /^\d+\.\d+\.\d+\.\d+$/.test(String(x)))))
+            : [],
           online: p.Online === true,
         });
         const self = raw.Self ? mapPeer(raw.Self) : null;
         const peers = [];
+        const peerIps = [];
         for (const k of Object.keys(raw.Peer || {})) {
           const p = mapPeer(raw.Peer[k]);
-          if (p.online && p.ips.length) peers.push(p);
+          if (!p.ips.length) continue;
+          peers.push(p);
+          for (const ip of p.ips) if (!peerIps.includes(ip)) peerIps.push(ip);
         }
-        data = { self, peers };
+        data = { self, peers, peerIps, backendState: String(raw.BackendState || '') };
       } catch (_) { /* ignore */ }
     }
     tsCache = { at: now, data };
@@ -788,13 +846,58 @@ async function refreshDevices() {
       if (now - b.at > LAN_SCAN_TTL_MS) { lanScanPeers.delete(key); continue; }
       beacons.push(b);
     }
-    // 2) Tailscale 在线节点（可选：未安装 / 未登录 Tailscale 时为空，不影响内网发现）
-    const ts = await tailscaleStatus(false);
-    const tsPeers = ts.peers || [];
-
-    // 并行探测所有候选（PC 主机 / 手机代理）
+    // 2) Tailscale：读取“当前使用这一方”本机运行的 Tailscale 全部节点 IP，
+    //    再逐个 IP 实际探测本软件的电脑主机端口 / 手机代理端口，确认对方确实在运行本软件。
     const tasks = [];
     const seenBase = new Set();
+    const ts = await tailscaleStatus(false);
+    const tsPeers = ts.peers || [];
+    const selfTsIps = new Set((ts.self && ts.self.ips) || []);
+    const pcPorts = Array.from(new Set([port, 18768, 8765])).filter((p) => p > 0 && p <= 65535);
+    const agentPorts = Array.from(new Set([cfgRemote().agentPort || AGENT_PORT_DEFAULT, AGENT_PORT_DEFAULT]))
+      .filter((p) => p > 0 && p <= 65535);
+    const tsCandidates = [];
+    for (const ip of (ts.peerIps && ts.peerIps.length ? ts.peerIps : tsPeers.flatMap((p) => p.ips || []))) {
+      if (!ip || selfTsIps.has(ip)) continue;
+      for (const pcPort of pcPorts) tsCandidates.push({ ip, role: 'pc', port: pcPort });
+      for (const ap of agentPorts) tsCandidates.push({ ip, role: 'phone', port: ap });
+    }
+    if (tsCandidates.length) {
+      const pcFound = new Set();
+      const phoneFound = new Set();
+      tasks.push(mapWithConcurrency(tsCandidates, 12, async (cand) => {
+        if (cand.role === 'pc' && pcFound.has(cand.ip)) return;
+        if (cand.role === 'phone' && phoneFound.has(cand.ip)) return;
+        const base = `http://${cand.ip}:${cand.port}`;
+        if (seenBase.has(base)) return;
+        seenBase.add(base);
+        if (cand.role === 'pc') {
+          const info = await probePc(base, token, 1200);
+          if (info && info.id && info.id !== identity.id) {
+            pcFound.add(cand.ip);
+            put({
+              id: info.id, name: info.name, kind: 'pc', ip: cand.ip,
+              lan_ips: info.lan_ips, tailscale_ips: info.tailscale_ips,
+              http_port: info.port || cand.port, https_port: info.https_port || 0, games: info.games || [],
+              public_url: info.public_url || info.publicUrl || '',
+            });
+          }
+        } else {
+          const info = await probePhone(base, 1200);
+          if (info && info.id && info.id !== identity.id) {
+            phoneFound.add(cand.ip);
+            put({
+              id: info.id, name: info.name, kind: info.kind === 'android' ? 'android' : 'pc', ip: cand.ip,
+              lan_ips: info.lan_ips, tailscale_ips: info.tailscale_ips,
+              http_port: info.kind === 'pc' ? (info.port || cand.port) : 0,
+              https_port: info.https_port || 0,
+              agent_port: info.kind === 'android' ? (info.port || cand.port) : 0,
+              games: info.games || [],
+            });
+          }
+        }
+      }));
+    }
     for (const b of beacons) {
       if (b.kind === 'pc') {
         const base = `http://${b.ip}:${b.port || port}`;
@@ -820,39 +923,6 @@ async function refreshDevices() {
           if (info) {
             put({
               id: info.id, name: info.name, kind: 'android', ip: b.ip,
-              lan_ips: info.lan_ips, tailscale_ips: info.tailscale_ips,
-              agent_port: info.port || cfgRemote().agentPort, games: info.games || [],
-            });
-          }
-        })());
-      }
-    }
-    for (const p of tsPeers) {
-      const ip = p.ips.find((x) => /^\d+\.\d+\.\d+\.\d+$/.test(x));
-      if (!ip) continue;
-      const basePc = `http://${ip}:${port}`;
-      if (!seenBase.has(basePc)) {
-        seenBase.add(basePc);
-        tasks.push((async () => {
-          const info = await probePc(basePc, token);
-          if (info) {
-            put({
-              id: info.id, name: info.name, kind: 'pc', ip,
-              lan_ips: info.lan_ips, tailscale_ips: info.tailscale_ips,
-              http_port: info.port || port, https_port: info.https_port || 0, games: info.games || [],
-              public_url: info.public_url || info.publicUrl || '',
-            });
-          }
-        })());
-      }
-      const basePhone = `http://${ip}:${cfgRemote().agentPort}`;
-      if (!seenBase.has(basePhone)) {
-        seenBase.add(basePhone);
-        tasks.push((async () => {
-          const info = await probePhone(basePhone);
-          if (info) {
-            put({
-              id: info.id, name: info.name, kind: 'android', ip,
               lan_ips: info.lan_ips, tailscale_ips: info.tailscale_ips,
               agent_port: info.port || cfgRemote().agentPort, games: info.games || [],
             });
