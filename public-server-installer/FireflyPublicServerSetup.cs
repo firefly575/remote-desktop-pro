@@ -5,6 +5,7 @@ using System.Drawing;
 using System.IO;
 using System.IO.Compression;
 using System.Net;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -15,14 +16,17 @@ namespace FireflyPublicServerSetup
 {
     internal sealed class TimedWebClient : WebClient
     {
+        private readonly int timeoutMs;
+        public TimedWebClient() : this(120000) { }
+        public TimedWebClient(int timeout) { timeoutMs = timeout > 0 ? timeout : 120000; }
         protected override WebRequest GetWebRequest(Uri address)
         {
             WebRequest req = base.GetWebRequest(address);
-            req.Timeout = 120000;
+            req.Timeout = timeoutMs;
             HttpWebRequest h = req as HttpWebRequest;
             if (h != null)
             {
-                h.ReadWriteTimeout = 120000;
+                h.ReadWriteTimeout = timeoutMs;
                 h.UserAgent = "FireflyPublicServerInstaller/1.0";
             }
             return req;
@@ -50,6 +54,8 @@ namespace FireflyPublicServerSetup
         private const string RepoZipMainFallback = "https://codeload.github.com/firefly575/remote-desktop-pro/zip/refs/heads/main";
         private const string RepoZipMaster = "https://github.com/firefly575/remote-desktop-pro/archive/refs/heads/master.zip";
         private const string RepoZipMasterFallback = "https://codeload.github.com/firefly575/remote-desktop-pro/zip/refs/heads/master";
+        private const string RepoRawMain = "https://raw.githubusercontent.com/firefly575/remote-desktop-pro/main/public-server/";
+        private const string RepoRawMaster = "https://raw.githubusercontent.com/firefly575/remote-desktop-pro/master/public-server/";
 
         public InstallerForm(string[] args)
         {
@@ -264,29 +270,60 @@ namespace FireflyPublicServerSetup
                 }
 
                 string zipPath = Path.Combine(tmpDir, "remote-desktop-pro.zip");
-                string[] urls = new string[] { RepoZipMain, RepoZipMainFallback, RepoZipMaster, RepoZipMasterFallback };
+                string[] urls = new string[]
+                {
+                    "https://gh-proxy.com/" + RepoZipMain,
+                    "https://ghproxy.net/" + RepoZipMain,
+                    RepoZipMain,
+                    RepoZipMainFallback,
+                    "https://ghfast.top/" + RepoZipMain,
+                    "https://github.moeyy.xyz/" + RepoZipMain,
+                    RepoZipMaster,
+                    RepoZipMasterFallback,
+                    "https://gh-proxy.com/" + RepoZipMaster
+                };
                 Exception lastErr = null;
-                bool downloaded = false;
-                for (int i = 0; i < urls.Length && !downloaded; i++)
+                bool extracted = false;
+                for (int i = 0; i < urls.Length && !extracted; i++)
                 {
                     try
                     {
-                        Log("正在从 GitHub 下载服务端源码：" + urls[i]);
-                        SetStatus("正在从 GitHub 下载 FIREFLY 公网服务端…");
-                        TimedWebClient wc = new TimedWebClient();
+                        if (File.Exists(zipPath)) File.Delete(zipPath);
+                        Log("正在获取服务端源码（GitHub / 镜像）：" + urls[i]);
+                        SetStatus("正在下载 FIREFLY 公网服务端（GitHub / 镜像）…");
+                        TimedWebClient wc = new TimedWebClient(15000);
                         wc.DownloadFile(urls[i], zipPath);
                         if (!File.Exists(zipPath) || new FileInfo(zipPath).Length < 1000) throw new Exception("下载内容为空");
-                        downloaded = true;
-                        Log("下载完成：" + new FileInfo(zipPath).Length + " 字节");
+                        ExtractServerFromZip(zipPath, installDir);
+                        extracted = true;
+                        Log("源码下载并解压完成：" + new FileInfo(zipPath).Length + " 字节");
                     }
                     catch (Exception ex)
                     {
                         lastErr = ex;
-                        Log("镜像地址下载失败：" + ex.Message);
+                        Log("该地址获取失败，自动切换下一个镜像：" + ex.Message);
                     }
                 }
-                if (!downloaded) throw new Exception("无法从 GitHub 下载项目源码：" + (lastErr != null ? lastErr.Message : "网络错误"));
-                ExtractServerFromZip(zipPath, installDir);
+                if (!extracted)
+                {
+                    Log("GitHub 压缩包与代理镜像不可用，改用 CDN / 镜像逐文件下载服务端…");
+                    SetStatus("GitHub 访问失败，正在从镜像（jsDelivr / gh-proxy）下载…");
+                    if (TryDownloadServerFilesByMirror())
+                    {
+                        extracted = true;
+                        Log("已从镜像下载 public-server 源码到安装目录");
+                    }
+                }
+                if (!extracted)
+                {
+                    Log("所有在线镜像均不可用，改用安装程序内置的离线服务端源码…");
+                    if (ExtractEmbeddedServer())
+                    {
+                        extracted = true;
+                        Log("已使用安装程序内置的离线 public-server 源码");
+                    }
+                }
+                if (!extracted) throw new Exception("无法获取公网服务端源码：" + (lastErr != null ? lastErr.Message : "网络错误"));
             }
             finally
             {
@@ -318,6 +355,88 @@ namespace FireflyPublicServerSetup
             }
             if (!found) throw new Exception("下载的仓库中未找到 public-server 目录（请确认仓库 remote-desktop-pro 已包含 public-server 源码）");
             Log("已解压 public-server 源码到安装目录");
+        }
+
+        // GitHub 压缩包 / 代理镜像全部失败时：从 jsDelivr CDN、gh-proxy 等逐文件下载 public-server 源码
+        private bool TryDownloadServerFilesByMirror()
+        {
+            string[] prefixes = new string[]
+            {
+                "https://cdn.jsdelivr.net/gh/firefly575/remote-desktop-pro@main/public-server/",
+                "https://fastly.jsdelivr.net/gh/firefly575/remote-desktop-pro@main/public-server/",
+                "https://gcore.jsdelivr.net/gh/firefly575/remote-desktop-pro@main/public-server/",
+                "https://testingcf.jsdelivr.net/gh/firefly575/remote-desktop-pro@main/public-server/",
+                "https://gh-proxy.com/" + RepoRawMain,
+                "https://ghproxy.net/" + RepoRawMain,
+                RepoRawMain,
+                RepoRawMaster
+            };
+            string[] files = new string[] { "server.js", "config.example.json", "README.md" };
+            bool gotServer = false;
+            for (int fi = 0; fi < files.Length; fi++)
+            {
+                string file = files[fi];
+                string body = null;
+                for (int i = 0; i < prefixes.Length && body == null; i++)
+                {
+                    try
+                    {
+                        string url = prefixes[i] + file;
+                        Log("尝试镜像文件：" + url);
+                        TimedWebClient wc = new TimedWebClient(file == "server.js" ? 15000 : 8000);
+                        byte[] data = wc.DownloadData(url);
+                        if (data == null || data.Length < (file == "server.js" ? 5000 : 10)) throw new Exception("下载内容为空或过小");
+                        string text = Encoding.UTF8.GetString(data);
+                        if (file == "server.js" && text.IndexOf("/api/register", StringComparison.Ordinal) < 0) throw new Exception("返回内容不是公网服务端源码");
+                        body = text;
+                    }
+                    catch (Exception ex)
+                    {
+                        Log("镜像下载失败：" + ex.Message);
+                    }
+                }
+                if (body == null)
+                {
+                    if (file == "server.js") return false;
+                    continue;
+                }
+                try { File.WriteAllText(Path.Combine(installDir, file), body, new UTF8Encoding(false)); }
+                catch (Exception ex) { Log("写入 " + file + " 失败：" + ex.Message); }
+                if (file == "server.js") gotServer = true;
+            }
+            return gotServer && File.Exists(Path.Combine(installDir, "server.js"));
+        }
+
+        // 最后兜底：安装程序内嵌的 public-server 源码（彻底不依赖 GitHub / 镜像网络）
+        private bool ExtractEmbeddedServer()
+        {
+            try
+            {
+                Assembly asm = Assembly.GetExecutingAssembly();
+                string[] res = new string[] { "embedded-server.js", "embedded-config.example.json", "embedded-README.md" };
+                string[] files = new string[] { "server.js", "config.example.json", "README.md" };
+                bool got = false;
+                for (int i = 0; i < res.Length; i++)
+                {
+                    using (Stream s = asm.GetManifestResourceStream(res[i]))
+                    {
+                        if (s == null) continue;
+                        using (FileStream fs = new FileStream(Path.Combine(installDir, files[i]), FileMode.Create, FileAccess.Write))
+                        {
+                            byte[] buf = new byte[65536];
+                            int n;
+                            while ((n = s.Read(buf, 0, buf.Length)) > 0) fs.Write(buf, 0, n);
+                        }
+                        if (i == 0) got = true;
+                    }
+                }
+                return got;
+            }
+            catch (Exception ex)
+            {
+                Log("读取内置源码失败：" + ex.Message);
+                return false;
+            }
         }
 
         private static void CopyDirectory(string srcDir, string destDir)
@@ -364,8 +483,8 @@ namespace FireflyPublicServerSetup
             string folder = "node-" + nodeVersion + "-win-x64";
             string[] urls = new string[]
             {
-                "https://nodejs.org/dist/" + nodeVersion + "/" + folder + ".zip",
-                "https://npmmirror.com/mirrors/node/" + nodeVersion + "/" + folder + ".zip"
+                "https://npmmirror.com/mirrors/node/" + nodeVersion + "/" + folder + ".zip",
+                "https://nodejs.org/dist/" + nodeVersion + "/" + folder + ".zip"
             };
             string tmpDir = Path.Combine(Path.GetTempPath(), "firefly-node-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(tmpDir);
@@ -476,7 +595,7 @@ namespace FireflyPublicServerSetup
                 "  \"relayPortStart\": 19100,\r\n" +
                 "  \"relayPortEnd\": 19999,\r\n" +
                 "  \"accessKey\": \"" + accessKey + "\",\r\n" +
-                "  \"deviceTtlMs\": 30000\r\n" +
+                "  \"deviceTtlMs\": 15000\r\n" +
                 "}\r\n";
             File.WriteAllText(cfgPath, json, new UTF8Encoding(false));
             Log("已生成配置文件 config.json（访问密钥：" + accessKey + "）");

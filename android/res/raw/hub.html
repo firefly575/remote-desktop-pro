@@ -129,7 +129,6 @@
   .conn-card.active { border-color: rgba(109,139,255,.9); background: linear-gradient(135deg, rgba(109,139,255,.24), rgba(160,107,255,.18)); box-shadow: 0 6px 18px rgba(109,139,255,.18); }
   .conn-card.active b { color: #fff; }
   .conn-mode-hint { margin-top: 8px; }
-.auto-entering #tabs, .auto-entering main { display: none !important; }
 </style>
 <style id="simple-theme">
   :root {
@@ -297,11 +296,7 @@
     <button type="button" data-tab="settings">设置</button>
   </nav>
 
-  <div class="card" id="autoSplash" style="margin: 16px" hidden>
-    <h2>正在进入电脑玩家页…</h2>
-  </div>
-
-  <main>
+<main>
     <!-- 设备：手机端不再单独做「远程游戏」列表页，点电脑直接进入参考项目的电脑玩家页（游戏 / 远程控制 / 设置都在那一页） -->
     <section id="tab-devices">
       <div class="card" style="padding: 14px 14px 12px">
@@ -849,6 +844,17 @@
   function refreshNow() {
     return api('/api/hub/refresh', { method: 'POST', body: '{}' }).catch(function () {});
   }
+  // 连接失败（目标不可达）时立即把该设备标成离线并触发一次强制探测，避免卡片继续显示“在线”却点不进去
+  function markUnreachable(dev, msg) {
+    if (!dev || dev.self) return;
+    if (!/不可达|连接失败|连接中断|超时|timeout|timed out|failed/i.test(String(msg || ''))) return;
+    dev.online = false;
+    lastDevSig = '';
+    renderDevices();
+    refreshNow().then(function () {
+      return new Promise(function (resolve) { setTimeout(resolve, 350); });
+    }).then(function () { loadOverview(true); }).catch(function () {});
+  }
 
   // ---------------- 设备选择（手机端唯一入口：电脑 → 参考项目电脑玩家页；手机 → 手机控制页） ----------------
   function lastPcId() {
@@ -982,7 +988,9 @@
       window.location.href = url;
     }).catch(function (err) {
       if (btn) { btn.disabled = false; btn.textContent = old; }
-      toast((err && err.message) || '打开失败');
+      var msg = (err && err.message) || '打开失败';
+      toast(msg);
+      markUnreachable(dev, msg);
     });
   }
 
@@ -1000,7 +1008,9 @@
       openRemoteTarget(r.embed_url || r.url, (dev.name || '手机端') + ' · 手机控制');
     }).catch(function (err) {
       if (btn) { btn.disabled = false; btn.textContent = old; }
-      toast((err && err.message) || '连接失败');
+      var msg = (err && err.message) || '连接失败';
+      toast(msg);
+      markUnreachable(dev, msg);
     });
   }
 
@@ -1245,57 +1255,16 @@
       .catch(function () { b.disabled = false; b.textContent = '刷新设备'; });
   });
 
-  // ---------------- 自动进入电脑玩家页（与参考项目 Android 壳一致） ----------------
-  // 手机打开应用即直接进入参考项目的电脑玩家页（游戏 / 远程控制 / 设置三标签）；只有没有可用电脑、
-  // 或从电脑玩家页点「‹ 设备」（/hub?picker=1）时才显示本设备选择页。
-  var pickerMode = false;
-  try { pickerMode = new URLSearchParams(location.search).get('picker') === '1'; } catch (e) { pickerMode = false; }
-  var autoTried = false;
-  function autoEnterPc() {
-    if (pickerMode || autoTried) return Promise.resolve(false);
-    autoTried = true;
-    document.body.classList.add('auto-entering');
-    var splash = $('autoSplash');
-    if (splash) splash.hidden = false;
-    var done = function () {
-      document.body.classList.remove('auto-entering');
-      if (splash) splash.hidden = true;
-      return false;
-    };
-    var waitPcs = new Promise(function (resolve) {
-      var t0 = Date.now();
-      var tick = function () {
-        var pcs = onlinePcDevices();
-        if (pcs.length) { resolve(pcs); return; }
-        if (Date.now() - t0 > 4500) { resolve([]); return; }
-        setTimeout(tick, 250);
-      };
-      tick();
-    });
-    return waitPcs.then(function (pcs) {
-      if (!pcs.length) return done();
-      var want = lastPcId();
-      var pick = null;
-      for (var i = 0; i < pcs.length; i++) if (pcs[i].id === want) pick = pcs[i];
-      if (!pick) pick = pcs[0];
-      return pcPageUrl(pick, '').then(function (url) {
-        window.location.replace(url);
-        return true;
-      }).catch(function () {
-        return done();
-      });
-    });
-  }
-
   // ---------------- init ----------------
+  // 手机端打开应用默认停留在本设备页（电脑 / 手机设备列表），不再自动跳进电脑玩家页；
+  // 需要控制电脑时由用户点击「打开电脑玩家页 / 远程控制桌面」进入。
   renderConnModeUI();
   loadOverview(true);
   loadPublicServer(false);
   refreshNow();
   setTimeout(function () { refreshNow(); }, 900);
   setTimeout(loadOverview, 1400);
-  if (!pickerMode) autoEnterPc();
-  setInterval(function () { if (!document.hidden) loadOverview(false); }, 3000);
+  setInterval(function () { if (!document.hidden) loadOverview(false); }, 2000);
   setInterval(function () { if (!document.hidden && activeTab === 'devices') refreshNow(); }, 6000);
   setInterval(function () { if (!document.hidden && activeTab === 'settings') { loadDeviceStatus(); loadPublicServer(false); } }, 2500);
 })();

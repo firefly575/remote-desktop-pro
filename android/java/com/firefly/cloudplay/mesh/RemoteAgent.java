@@ -99,6 +99,8 @@ public final class RemoteAgent {
     private static final String PREF_PUBLIC_SERVER = "public_server";
     private static final long HUB_PUBLIC_POLL_MS = 5000;
     private final ConcurrentHashMap<String, JSONObject> hubPublicPeers = new ConcurrentHashMap<>();
+    // 手机端刚尝试连接但不可达的设备：短时间内不再显示“在线”，避免卡片继续亮着却点不进去
+    private final ConcurrentHashMap<String, Long> hubUnreachableUntil = new ConcurrentHashMap<>();
     private volatile Socket hubPublicControlSock = null;
     private volatile boolean hubPublicControlReady = false;
     private volatile String hubPublicControlHost = "";
@@ -2252,7 +2254,7 @@ public final class RemoteAgent {
             if (res == null || !res.optBoolean("ok", false)) {
                 hubPublicLastError = res != null ? res.optString("error", "公网服务端不可达") : "公网服务端不可达";
                 hubPublicReady = false;
-                if (System.currentTimeMillis() - hubPublicLastOkAt > 25000) hubPublicPeers.clear();
+                if (System.currentTimeMillis() - hubPublicLastOkAt > 8000) hubPublicPeers.clear();
                 hubPublicCloseTunnel();
                 return;
             }
@@ -2297,6 +2299,7 @@ public final class RemoteAgent {
         } catch (Throwable t) {
             hubPublicLastError = (t.getMessage() == null || t.getMessage().isEmpty()) ? "公网服务连接失败" : t.getMessage();
             hubPublicReady = false;
+            if (System.currentTimeMillis() - hubPublicLastOkAt > 8000) hubPublicPeers.clear();
         } finally {
             hubPublicPolling = false;
         }
@@ -2522,19 +2525,25 @@ public final class RemoteAgent {
             arr.put(self);
             long now = System.currentTimeMillis();
             // 公网服务端发现的设备（可能同时被内网 / Tailscale 发现，合并到同一设备卡片）
+            // 公网服务端心跳/轮询超过 10 秒未成功时，不再把旧缓存当作在线设备显示
+            boolean publicFresh = hubPublicReady && hubPublicLastOkAt > 0 && now - hubPublicLastOkAt <= 10000;
             Map<String, JSONObject> pubPeers = new HashMap<>();
-            for (Map.Entry<String, JSONObject> pe : hubPublicPeers.entrySet()) {
-                JSONObject pp = pe.getValue();
-                if (pp == null) continue;
-                if (now - pp.optLong("at", 0) > 25000) continue;
-                pubPeers.put(pe.getKey(), pp);
+            if (publicFresh) {
+                for (Map.Entry<String, JSONObject> pe : hubPublicPeers.entrySet()) {
+                    JSONObject pp = pe.getValue();
+                    if (pp == null) continue;
+                    if (now - pp.optLong("at", 0) > 10000) continue;
+                    pubPeers.put(pe.getKey(), pp);
+                }
             }
             Set<String> pubMerged = new HashSet<>();
             for (JSONObject p : hubPeers.values()) {
+                String pid = p.optString("id", "");
+                if (now < hubUnreachableUntil.getOrDefault(pid, 0L)) continue;
                 boolean isSaved = p.optBoolean("saved", false);
                 boolean online = p.optBoolean("online", true);
                 boolean savedOffline = isSaved && !online;
-                if (!savedOffline && now - p.optLong("last_seen", 0) > 20000) continue;
+                if (!savedOffline && now - p.optLong("last_seen", 0) > 6000) continue;
                 JSONObject d = new JSONObject(p.toString());
                 d.put("self", false);
                 d.put("online", !savedOffline);
@@ -2562,6 +2571,7 @@ public final class RemoteAgent {
             }
             for (Map.Entry<String, JSONObject> pe : pubPeers.entrySet()) {
                 if (pubMerged.contains(pe.getKey())) continue;
+                if (now < hubUnreachableUntil.getOrDefault(pe.getKey(), 0L)) continue;
                 JSONObject pp = pe.getValue();
                 JSONObject d = new JSONObject();
                 String kind = pp.optString("kind", "pc");
@@ -2792,6 +2802,7 @@ public final class RemoteAgent {
                         : base + "/?autodesk=" + enc(token);
                 String pcUrl = phone ? "" : pcEmbedUrl(dev, ep, token, "", "", "desktop".equals(tab) ? "desktop" : "", conn);
                 if (!phone && !pcUrl.isEmpty()) url = pcUrl;
+                hubUnreachableUntil.remove(did);
                 r.put("ok", true);
                 r.put("url", url);
                 r.put("embed_url", phone ? withEmbedParam(url) : pcUrl);
@@ -2801,6 +2812,7 @@ public final class RemoteAgent {
             }
             r.put("ok", false);
             r.put("error", HUB_UNREACHABLE_ERROR);
+            hubUnreachableUntil.put(did, System.currentTimeMillis() + 6000);
         } catch (Throwable t) {
             try { r.put("ok", false); r.put("error", "连接失败"); } catch (Throwable ignored) { }
         }

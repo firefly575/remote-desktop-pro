@@ -47,7 +47,7 @@ function defaultConfig() {
     relayPortStart: 19100,
     relayPortEnd: 19999,
     accessKey: '',
-    deviceTtlMs: 30000,
+    deviceTtlMs: 15000,
   };
 }
 
@@ -78,7 +78,7 @@ function loadConfig() {
   cfg.tunnelPort = Number(cfg.tunnelPort) || 19001;
   cfg.relayPortStart = Number(cfg.relayPortStart) || 19100;
   cfg.relayPortEnd = Number(cfg.relayPortEnd) || 19999;
-  cfg.deviceTtlMs = Number(cfg.deviceTtlMs) || 30000;
+  cfg.deviceTtlMs = Number(cfg.deviceTtlMs) || 15000;
   if (cfg.relayPortEnd < cfg.relayPortStart) cfg.relayPortEnd = cfg.relayPortStart + 500;
   cfg.accessKey = String(cfg.accessKey == null ? '' : cfg.accessKey).trim();
   return cfg;

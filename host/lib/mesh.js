@@ -46,6 +46,7 @@ let tsCache = { at: 0, data: null };
 let adbCache = { at: 0, data: [] };
 let adbFwd = new Map(); // serial -> { at, ok }
 let devices = []; // 最新一次刷新得到的其它设备（不含本机）
+let lastRefreshOkAt = 0; // 最近一次设备刷新成功的时间，用于避免刷新异常时旧在线列表一直残留
 let lastLog = '';
 let lanScanPeers = new Map(); // key `id|ip` -> 主动扫描 / 单播探测到的设备（比 UDP 信标 TTL 更长）
 let lanScanRunning = false;
@@ -764,7 +765,7 @@ function publicRegisterOnce() {
       ensurePublicTunnel(cfg);
     } catch (err) {
       publicState.lastError = (err && err.message) || String(err);
-      if (Date.now() - publicState.lastOkAt > 25000) publicState.devices = new Map();
+      if (Date.now() - publicState.lastOkAt > 8000) publicState.devices = new Map();
       teardownPublicTunnel();
     } finally {
       publicPolling = false;
@@ -975,7 +976,8 @@ async function refreshDevices() {
     }));
 
     // 公网服务端发现的设备（同一公网服务地址下的所有在线设备，通过公网转发端口连接）
-    for (const pd of publicState.devices.values()) {
+    const publicFresh = publicState.lastOkAt && Date.now() - publicState.lastOkAt <= 12000;
+    for (const pd of (publicFresh ? publicState.devices.values() : [])) {
       if (!pd || !pd.id || pd.id === identity.id) continue;
       const pubHost = publicState.host;
       const ports = pd.ports || {};
@@ -1002,6 +1004,7 @@ async function refreshDevices() {
 
     // ADB 列表里仍在线但 agent 没响应的，也标记（不加入设备列表）
     devices = Array.from(found.values());
+    lastRefreshOkAt = Date.now();
     const sig = devices.map((d) => `${d.id}:${d.kind}:${d.lan_ips.join(',')}:${d.usb_serial}`).join('|');
     if (sig !== lastLog) {
       lastLog = sig;
@@ -1180,7 +1183,8 @@ function overview() {
     control_modes: ['lan', 'tailscale', 'public'], games: me.games, usb_serial: '', token_required: true,
   };
   selfDev.endpoints = endpointsOf(selfDev);
-  const others = devices.map((d) => {
+  const freshDevices = lastRefreshOkAt && Date.now() - lastRefreshOkAt <= 12000 ? devices : [];
+  const others = freshDevices.map((d) => {
     const dev = {
       id: d.id, name: d.name, kind: d.kind, kind_label: kindLabel(d.kind), self: false, online: true,
       lan_ips: d.lan_ips || [], tailscale_ips: d.tailscale_ips || [], public_url: d.public_url || '',

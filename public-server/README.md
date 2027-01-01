@@ -5,7 +5,7 @@
 ## 部署
 
 1. 在 Windows 服务器上双击 `FIREFLY公网服务端安装.exe`（由 `public-server-installer` 构建）：
-   - 自动从 GitHub 下载本目录的源码到 `%LOCALAPPDATA%\FireflyPublicServer`
+   - 自动从 GitHub 下载本目录的源码到 `%LOCALAPPDATA%\FireflyPublicServer`；GitHub 无法访问时会自动切换 gh-proxy / ghproxy 镜像，以及 jsDelivr CDN 逐文件下载，全部失败时使用安装程序内置源码离线安装
    - 自动准备便携版 Node.js（如系统已安装 `node` 也可直接使用）
    - 在 `%LOCALAPPDATA%\FireflyPublicServer\config.json` 生成配置文件（含随机 `accessKey`）
    - 在桌面创建「启动FIREFLY公网服务端.bat」，并在当前用户“启动”文件夹注册开机自启
@@ -22,7 +22,7 @@
 | `tunnelPort` | `19001` | 设备反向隧道端口 |
 | `relayPortStart` / `relayPortEnd` | `19100` / `19999` | 每台在线设备分配的 TCP 转发端口范围 |
 | `accessKey` | 安装时随机生成 | 访问密钥；客户端地址里带 `?key=密钥`；留空表示不校验 |
-| `deviceTtlMs` | `30000` | 设备多久没有心跳视为离线 |
+| `deviceTtlMs` | `15000` | 设备多久没有心跳视为离线 |
 
 ## 客户端填写
 

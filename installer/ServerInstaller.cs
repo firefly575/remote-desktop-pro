@@ -271,11 +271,39 @@ namespace Firefly.ServerInstaller
                 Directory.CreateDirectory(Path.Combine(dir, "uploads"));
                 Log("安装目录：" + dir);
 
-                // 1) 从 GitHub 获取服务端源文件
-                SetStatus("1/7 正在从 GitHub 获取服务端文件…");
+                // 1) 从 GitHub / 国内可用镜像获取服务端源文件
+                SetStatus("1/7 正在获取服务端文件（GitHub / 镜像）…");
                 string srcZip = Path.Combine(work, "source.zip");
-                Log("下载源文件：" + RepoZipUrl);
-                DownloadFile(RepoZipUrl, srcZip, 120000);
+                string[] zipUrls = new string[] {
+                    "https://gh-proxy.com/" + RepoZipUrl,
+                    "https://ghproxy.net/" + RepoZipUrl,
+                    RepoZipUrl,
+                    "https://codeload.github.com/firefly575/remote-desktop-pro/zip/refs/heads/main",
+                    "https://ghfast.top/" + RepoZipUrl,
+                    "https://github.moeyy.xyz/" + RepoZipUrl,
+                    "https://gh-proxy.com/https://github.com/firefly575/remote-desktop-pro/archive/refs/heads/master.zip",
+                    "https://ghproxy.net/https://github.com/firefly575/remote-desktop-pro/archive/refs/heads/master.zip"
+                };
+                Exception lastZipErr = null;
+                bool gotZip = false;
+                foreach (string url in zipUrls)
+                {
+                    try
+                    {
+                        if (File.Exists(srcZip)) { try { File.Delete(srcZip); } catch { } }
+                        Log("下载源文件：" + url);
+                        DownloadFile(url, srcZip, 20000);
+                        if (!File.Exists(srcZip) || new FileInfo(srcZip).Length < 1000) throw new Exception("下载内容为空");
+                        gotZip = true;
+                        break;
+                    }
+                    catch (Exception ex)
+                    {
+                        lastZipErr = ex;
+                        Log("该地址下载失败，自动切换下一个镜像：" + ex.Message);
+                    }
+                }
+                if (!gotZip) throw new Exception("无法从 GitHub / 镜像下载服务端源码：" + (lastZipErr != null ? lastZipErr.Message : "网络错误"));
                 Log("下载完成，大小 " + (new FileInfo(srcZip).Length / 1024) + " KB");
                 string hostDir = Path.Combine(dir, "host");
                 string webDir = Path.Combine(dir, "web");
@@ -473,8 +501,8 @@ namespace Firefly.ServerInstaller
             if (onPath.Length > 0) return onPath;
             // 下载便携版 Node.js（仅需其中的 node.exe）
             string[] urls = new string[] {
-                "https://nodejs.org/dist/" + NodeVersion + "/node-" + NodeVersion + "-win-x64.zip",
                 "https://npmmirror.com/mirrors/node/" + NodeVersion + "/node-" + NodeVersion + "-win-x64.zip",
+                "https://nodejs.org/dist/" + NodeVersion + "/node-" + NodeVersion + "-win-x64.zip",
             };
             string zip = Path.Combine(work, "node.zip");
             Exception last = null;
